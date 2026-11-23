@@ -1,0 +1,17 @@
+{
+    "name": "free-ride-workout",
+    "version": "0.1.0",
+    "private": true,
+    "license": "GPL-3.0-or-later",
+    "author": "PaulCurtis5227",
+    "description": "Dev tooling for the Free Ride Workout Sauce4Zwift mod (the mod itself is plain HTML/JS under pages/).",
+    "type": "module",
+    "engines": {
+        "node": ">=20"
+    },
+    "scripts": {
+        "test": "node --test \"test/*.test.mjs\"",
+        "dev-link": "node scripts/dev-link.mjs",
+        "build": "node scripts/build.mjs"
+    }
+}

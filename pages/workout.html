@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<!--
+  Free Ride Workout — a Sauce for Zwift mod. Copyright (C) 2026 Paul Curtis. SPDX-License-Identifier: GPL-3.0-or-later
+  The coach's workout of the day on screen, next to the Garmin (settings: the gear; right-click the window to show it).
+-->
+<html tabindex="0" class="workout" data-settings-key="free-ride-workout-v1">
+    <head>
+        <meta charset="utf-8"/>
+        <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0"/>
+        <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'unsafe-inline' 'unsafe-eval';"/>
+
+        <title>Free Ride Workout</title>
+
+        <script src="/pages/src/preloads.js"></script>
+
+        <link id="favicon" rel="shortcut icon" href="/pages/images/favicon.png"/>
+        <link rel="stylesheet" href="/pages/css/common.css"/>
+        <link rel="stylesheet" href="workout.css"/>
+
+        <script type="module">
+            import {main} from './src/workout.mjs';
+            main();
+        </script>
+    </head>
+    <body>
+        <div id="titlebar">
+            <header>
+                <div class="logo"><img src="/pages/images/icon128.png"/></div>
+                <div class="title">Free Ride Workout</div>
+                <div class="filler"></div>
+                <div class="buttons">
+                    <a class="button open-settings" href="workout-settings.html?width=420&height=480&child-window"
+                       title="Open settings window" target="free-ride-workout-settings"><ms>settings</ms></a>
+                    <div title="Minimize" class="button minimize electron-only"><ms>minimize</ms></div>
+                    <div title="Close this window" class="button close electron-only"><ms>close</ms></div>
+                </div>
+            </header>
+        </div>
+        <div id="app">
+            <div id="picker">
+                <select id="workout" title="The coach's workouts in Zwift (TrainingPeaks folder), newest first"></select>
+                <button id="reload" title="Read the workouts from Zwift again">Reload</button>
+                <label class="file-button" title="Open a .zwo workout file instead">Open .zwo<input id="zwo" type="file" accept=".zwo,.xml"/></label>
+                <button id="restart" title="Back to the start of the workout (only while paused)">Restart</button>
+                <button id="saveRaw" title="Save what Zwift sent (for Claude, when a workout reads wrong)">Save raw</button>
+            </div>
+            <div id="info" class="info"></div>
+            <div class="row top">
+                <div id="name" class="name"></div>
+                <div id="total" class="total"></div>
+            </div>
+            <div class="row head">
+                <div class="where">
+                    <div id="label" class="label"></div>
+                    <div id="section" class="section"></div>
+                </div>
+                <div id="left" class="left"></div>
+            </div>
+            <div class="row nums">
+                <div class="num target"><key>Target</key><b id="target"></b><small id="targetSub"></small></div>
+                <div class="num"><key>Step avg</key><b id="avg"></b><small id="avgSub"></small></div>
+                <div class="num"><key>Power</key><b id="power"></b><small>&nbsp;</small></div>
+                <div class="num cad" id="cadBox"><key>Cadence</key><b id="cad"></b><small id="cadNow"></small></div>
+            </div>
+            <div id="note" class="note" hidden></div>
+            <div id="sectionNote" class="section-note" hidden></div>
+            <canvas id="graph"></canvas>
+            <div id="next" class="next"></div>
+            <div id="desc" class="desc" hidden><div class="desc-title">Coach's notes</div><div id="descText"></div></div>
+            <div class="controls">
+                <button id="start" class="primary">Start</button>
+                <button id="back" title="This step again (the step before within 5 s of its start)">Back</button>
+                <button id="skip" title="To the next step">Skip</button>
+                <button id="minus5" class="small" title="5 s back, to line up with the Garmin">−5 s</button>
+                <button id="plus5" class="small" title="5 s on, to line up with the Garmin">+5 s</button>
+                <button id="notes" class="small" title="The workout's description">Notes</button>
+            </div>
+        </div>
+    </body>
+</html>

@@ -1,0 +1,355 @@
+/*
+ * Free Ride Workout — a Sauce for Zwift mod.
+ * Copyright (C) 2026 Paul Curtis
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * The workout window: today's workout from the coach (TrainingPeaks -> Zwift -> Sauce), ridden on any route while the
+ * Garmin runs the same workout. It shows what the Garmin shows and more: time left in the step, where you are in
+ * a repeat ("Interval 3 of 5 · part 2 of 3"), the target from FTP, the step's average power, the cadence target,
+ * the coach's notes (kept until the next one; they vanish on the Garmin), the section's note from the description,
+ * a graph 2 min back and ahead, and what's next. Big buttons only (no keyboard mid-ride).
+ *
+ * The session (workout, clock, averages) is kept in localStorage, so a window reopen carries on where it was.
+ * Publishes a small data object on BroadcastChannel CHANNEL for other windows (the DS Grid, later).
+ */
+import * as Common from '/pages/src/common.mjs';
+import {buildPlan, parseZwo, positionAt, targetText, cadenceText, atomLine, fmtTime, watts} from './plan.mjs';
+import {WorkoutClock, StepPower, skipTarget, backTarget} from './clock.mjs';
+import {drawGraph, SPAN_S} from './graph.mjs';
+import {loadWorkoutList, todays, workoutLabel} from './workout-list.mjs';
+
+export const CHANNEL = 'free-ride-workout/v1';
+const SESSION_KEY = 'free-ride-workout-session-v1';
+const HISTORY_S = SPAN_S + 10;
+
+export const SETTING_DEFAULTS = {
+    ftpW: '',            // empty = Zwift's FTP (Sauce's athlete data)
+    autoPause: true,
+    showGraph: true,
+    showSectionNotes: true,
+    textScale: 1,
+};
+
+const $ = sel => document.querySelector(sel);
+
+function loadSession() {
+    try {
+        return JSON.parse(localStorage.getItem(SESSION_KEY)) || null;
+    } catch {
+        return null;
+    }
+}
+
+function saveSession(s) {
+    try {
+        localStorage.setItem(SESSION_KEY, JSON.stringify(s));
+    } catch { /* a full or blocked store: the session just won't survive a reopen */ }
+}
+
+function download(name, text) {
+    const url = URL.createObjectURL(new Blob([text], {type: 'application/json'}));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+const stamp = () => new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19);
+
+export async function main() {
+    Common.initInteractionListeners();
+    for (const [k, v] of Object.entries(SETTING_DEFAULTS)) Common.settingsStore.get(k, v);
+    let settings = Common.settingsStore.get();
+
+    const live = {power: null, cadence: null, speed: null, zwiftFtp: null, lastAt: 0};
+    const list = {items: [], raw: null, errors: []};
+    let session = loadSession();     // {key, label, workout, source, clock, power, history}
+    let plan = null;
+    let clock = new WorkoutClock();
+    let stepPower = new StepPower();
+    let history = [];
+    let showDesc = false;
+    const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel(CHANNEL) : null;
+
+    const ftp = () => {
+        const own = Number(settings.ftpW);
+        return own > 0 ? own : live.zwiftFtp;
+    };
+
+    function applyLook() {
+        document.documentElement.style.setProperty('--workout-scale', String(Number(settings.textScale) || 1));
+        $('#graph').hidden = !settings.showGraph;
+    }
+
+    function useWorkout(workout, meta, restore = null) {
+        plan = buildPlan(workout);
+        clock = new WorkoutClock(restore?.clock);
+        stepPower = new StepPower(restore?.power);
+        history = restore?.history || [];
+        session = {...meta, workout, clock: clock.state(), power: stepPower.state(), history};
+        saveSession(session);
+        showDesc = !clock.started && !!plan.description;
+        render();
+    }
+
+    function persist() {
+        if (!session) return;
+        session.clock = clock.state();
+        session.power = stepPower.state();
+        session.history = history;
+        saveSession(session);
+    }
+
+    /* ----- the workout list ----- */
+
+    async function reloadList(autoPick) {
+        $('#info').textContent = 'Reading your workouts from Zwift through Sauce…';
+        const got = await loadWorkoutList(Common.rpc);
+        Object.assign(list, got);
+        const sel = $('#workout');
+        const opts = list.items.map((it, i) => {
+            const o = document.createElement('option');
+            o.value = String(i);
+            o.textContent = workoutLabel(it);
+            return o;
+        });
+        const none = document.createElement('option');
+        none.value = '';
+        none.textContent = list.items.length ? 'Pick a workout…' : 'No workouts from the coach found';
+        sel.replaceChildren(none, ...opts.reverse());
+        const cur = session && list.items.findIndex(it => String(it.id) === String(session.key));
+        if (cur >= 0) sel.value = String(cur);
+        const folders = (list.raw?.folders || []).length;
+        $('#info').textContent = list.items.length ?
+            `${list.items.length} workouts (TrainingPeaks folders: ${folders})${list.errors.length ? `; ${list.errors.join('; ')}` : ''}` :
+            `No coach workouts found (TrainingPeaks folders: ${folders})${list.errors.length ? `: ${list.errors.join('; ')}` : ''}. ` +
+            'Is Zwift linked to TrainingPeaks? Save raw data and send it to Claude.';
+        if (autoPick && !(session && clock.started)) {
+            const today = todays(list.items);
+            if (today && String(today.id) !== String(session?.key)) await pickItem(today);
+        }
+    }
+
+    async function pickItem(item) {
+        if (!item || item.id == null) {
+            $('#info').textContent = 'This entry has no workout id. Save raw data and send it to Claude.';
+            return;
+        }
+        $('#info').textContent = `Loading ${item.name}…`;
+        try {
+            const workout = await Common.rpc.getWorkout(item.id);
+            list.lastWorkout = workout;
+            useWorkout(workout, {key: String(item.id), label: workoutLabel(item), source: 'zwift'});
+            $('#info').textContent = '';
+        } catch (e) {
+            $('#info').textContent = `Sauce couldn't load workout ${item.id}: ${(e && e.message) || e}. Save raw data and send it to Claude.`;
+        }
+    }
+
+    /* ----- buttons ----- */
+
+    const now = () => Date.now();
+
+    function seekTo(t, clearAvg) {
+        const n = now();
+        if (clearAvg) {
+            const idx = plan.atoms.findIndex(a => a.startS >= t - 1e-6);
+            if (idx >= 0) stepPower.clearFrom(idx);
+        }
+        clock.seek(n, t);
+        stepPower.gap();
+        history = history.filter(p => p.t < t);
+        persist();
+        render();
+    }
+
+    $('#start').addEventListener('click', () => {
+        if (!plan) return;
+        const n = now();
+        if (clock.running) clock.pause(n);
+        else clock.start(n);
+        stepPower.gap();
+        if (clock.running) showDesc = false;
+        persist();
+        render();
+    });
+    $('#skip').addEventListener('click', () => plan && seekTo(skipTarget(plan, clock.elapsed(now())), false));
+    $('#back').addEventListener('click', () => plan && seekTo(backTarget(plan, clock.elapsed(now())), true));
+    $('#minus5').addEventListener('click', () => plan && seekTo(Math.max(0, clock.elapsed(now()) - 5), false));
+    $('#plus5').addEventListener('click', () => plan && seekTo(Math.min(plan.totalS, clock.elapsed(now()) + 5), false));
+    $('#notes').addEventListener('click', () => {
+        showDesc = !showDesc;
+        render();
+    });
+    $('#restart').addEventListener('click', () => {
+        if (!plan || clock.running) return;
+        clock.reset();
+        stepPower.reset();
+        history = [];
+        persist();
+        render();
+    });
+    $('#reload').addEventListener('click', () => reloadList(false));
+    $('#workout').addEventListener('change', e => {
+        const item = list.items[Number(e.target.value)];
+        if (item && !clock.running) pickItem(item);
+    });
+    $('#zwo').addEventListener('change', async e => {
+        const file = e.target.files && e.target.files[0];
+        if (!file || clock.running) return;
+        const workout = parseZwo(await file.text());
+        useWorkout(workout, {key: `file:${file.name}`, label: file.name, source: 'file'});
+        e.target.value = '';
+    });
+    $('#saveRaw').addEventListener('click', () => {
+        download(`free-ride-workout-raw-${stamp()}.json`, JSON.stringify({
+            saved: new Date().toISOString(), list: list.raw, errors: list.errors, items: list.items,
+            workout: session?.workout ?? null, plan,
+        }, null, 1));
+    });
+
+    /* ----- live data ----- */
+
+    Common.subscribe('athlete/self', d => {
+        const st = d && d.state;
+        if (!st) return;
+        const n = now();
+        live.power = Number.isFinite(st.power) ? st.power : null;
+        live.cadence = Number.isFinite(st.cadence) ? st.cadence : null;
+        live.speed = Number.isFinite(st.speed) ? st.speed : null;
+        live.lastAt = n;
+        if (d.athlete && d.athlete.ftp > 0) live.zwiftFtp = d.athlete.ftp;
+        if (!plan) return;
+        if (settings.autoPause) {
+            const did = clock.speed(n, live.speed);
+            if (did) stepPower.gap();
+        }
+        if (clock.running) {
+            const t = clock.elapsed(n);
+            const pos = positionAt(plan, t);
+            if (!pos.done && pos.atom) stepPower.add(n, pos.atom.i, live.power);
+            if (live.power != null) history.push({t, w: live.power});
+            while (history.length && history[0].t < t - HISTORY_S) history.shift();
+        }
+    });
+
+    Common.settingsStore.addEventListener('set', () => {
+        settings = Common.settingsStore.get();
+        applyLook();
+        render();
+    });
+
+    /* ----- drawing ----- */
+
+    const canvas = $('#graph');
+    function paintGraph(t) {
+        if (!settings.showGraph || !plan) return;
+        const r = canvas.getBoundingClientRect();
+        const dpr = window.devicePixelRatio || 1;
+        const w = Math.max(1, Math.round(r.width)), h = Math.max(1, Math.round(r.height));
+        if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
+            canvas.width = w * dpr;
+            canvas.height = h * dpr;
+        }
+        const ctx = canvas.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        drawGraph(ctx, {w, h, plan, t, history, ftpW: ftp()});
+    }
+
+    let lastPublish = 0;
+    function render() {
+        const root = document.documentElement;
+        root.classList.toggle('has-plan', !!plan);
+        root.classList.toggle('running', clock.running);
+        root.classList.toggle('auto-paused', !clock.running && clock.autoPaused);
+        $('#start').textContent = clock.running ? 'Pause' : clock.started ? 'Resume' : 'Start';
+        $('#desc').hidden = !(showDesc && plan && plan.description);
+        $('#descText').textContent = plan ? plan.description : '';
+        if (!plan) {
+            $('#name').textContent = 'No workout loaded';
+            return;
+        }
+        const n = now();
+        const t = clock.elapsed(n);
+        const pos = positionAt(plan, t);
+        const f = ftp();
+        $('#name').textContent = `${plan.name}${session?.source === 'file' ? ' (file)' : ''}`;
+        $('#total').textContent = pos.done ? 'Done' : `${fmtTime(pos.totalLeftS)} left of ${fmtTime(plan.totalS)}`;
+        if (pos.done) {
+            $('#label').textContent = 'Workout done';
+            $('#left').textContent = '0:00';
+            $('#section').textContent = '';
+            for (const id of ['#target', '#avg', '#cad', '#cadNow', '#next']) $(id).textContent = '';
+        } else {
+            const a = pos.atom;
+            $('#label').textContent = a.label;
+            $('#left').textContent = fmtTime(pos.leftS);
+            $('#left').classList.toggle('soon', clock.running && pos.leftS <= 5);
+            const b = pos.block;
+            $('#section').textContent = b.kind === 'single' ? b.title :
+                `${b.title} ${b.parts > 2 ? `(${b.parts} parts)` : ''} · ${fmtTime(pos.blockLeftS)} left in the set`;
+            const tw = watts(pos.frac, f);
+            const tt = targetText(a, f);
+            $('#target').textContent = a.fromFrac != null && a.toFrac !== a.fromFrac && tw != null ? `${tw} W` : tt;
+            $('#targetSub').textContent = a.fromFrac != null && a.toFrac !== a.fromFrac ? tt :
+                pos.frac != null ? `${Math.round(pos.frac * 100)}% FTP` : '';
+            const avg = stepPower.avg(a.i);
+            $('#avg').textContent = avg != null ? `${avg}` : '–';
+            const prev = a.i > 0 ? stepPower.avg(a.i - 1) : null;
+            $('#avgSub').textContent = prev != null ? `last ${prev}` : '';
+            $('#cad').textContent = cadenceText(a.cadence) || '–';
+            $('#cadBox').classList.toggle('none', !a.cadence);
+            const off = a.cadence && live.cadence != null &&
+                (live.cadence < a.cadence.low - 5 || live.cadence > a.cadence.high + 5);
+            $('#cadNow').textContent = live.cadence != null ? `you ${live.cadence}` : '';
+            $('#cadBox').classList.toggle('off', !!off && clock.running);
+            const nx = pos.next;
+            $('#next').textContent = nx ? `Next: ${nx.label} · ${atomLine(nx, f)}` : 'Next: the end';
+        }
+        $('#power').textContent = live.power != null && n - live.lastAt < 5000 ? `${Math.round(live.power)}` : '–';
+        $('#note').textContent = pos.note ? pos.note.text : '';
+        $('#note').hidden = !pos.note;
+        const sn = !pos.done && settings.showSectionNotes && pos.block && pos.block.sectionNote;
+        $('#sectionNote').textContent = sn || '';
+        $('#sectionNote').hidden = !sn;
+        paintGraph(t);
+
+        if (channel && n - lastPublish >= 1000) {
+            lastPublish = n;
+            const a = pos.atom;
+            channel.postMessage({
+                v: 1, t: n, running: clock.running, started: clock.started, done: pos.done, workout: plan.name,
+                label: a ? a.label : null, kind: a ? a.kind : null, set: pos.block ? pos.block.title : null,
+                rep: a?.rep ?? null, reps: a?.reps ?? null, part: a?.part ?? null, parts: a?.parts ?? null,
+                leftS: pos.leftS, targetW: watts(pos.frac, f), targetFrac: pos.frac, cadence: a?.cadence ?? null,
+                avgW: a ? stepPower.avg(a.i) : null, note: pos.note ? pos.note.text : null,
+                next: pos.next ? pos.next.label : null,
+            });
+        }
+    }
+
+    applyLook();
+    if (session && session.workout) {
+        useWorkout(session.workout, {key: session.key, label: session.label, source: session.source}, session);
+    } else {
+        render();
+    }
+    setInterval(render, 250);
+    setInterval(persist, 2000);
+    window.addEventListener('beforeunload', persist);
+    reloadList(true);
+}
+
+export async function settingsMain() {
+    Common.initInteractionListeners();
+    for (const [k, v] of Object.entries(SETTING_DEFAULTS)) Common.settingsStore.get(k, v);
+    await Common.initSettingsForm('#configForm')();
+    const scale = document.querySelector('input[name="textScale"]');
+    const out = document.querySelector('#textScaleOut');
+    const show = () => { out.textContent = `${Math.round(Number(scale.value) * 100)}%`; };
+    scale.addEventListener('input', show);
+    show();
+}

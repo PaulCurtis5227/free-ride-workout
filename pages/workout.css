@@ -1,0 +1,240 @@
+/*
+ * Free Ride Workout — a Sauce for Zwift mod.
+ * Copyright (C) 2026 Paul Curtis
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+/* Sauce sizes text by window width (html font-size 7vw); this window has a fixed size × the Text size setting. */
+html.workout {
+    font-size: calc(var(--workout-scale, 1) * 14px);
+}
+
+html.workout body {
+    background: rgb(18 20 24 / 0.94);
+    color: #eee;
+}
+
+#app {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    padding: 0.4rem 0.6rem 0.5rem;
+}
+
+.row {
+    display: flex;
+    align-items: baseline;
+    gap: 0.6rem;
+}
+
+#picker {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    align-items: center;
+}
+
+html.running #picker,
+html.running #info {
+    display: none;
+}
+
+#picker select {
+    flex: 1 1 14rem;
+    min-width: 0;
+}
+
+button, .file-button {
+    font: inherit;
+    font-size: 0.9rem;
+    padding: 0.35em 0.8em;
+    border-radius: 0.4em;
+    border: 1px solid rgb(255 255 255 / 0.25);
+    background: rgb(255 255 255 / 0.1);
+    color: inherit;
+    cursor: pointer;
+}
+
+button:hover, .file-button:hover {
+    background: rgb(255 255 255 / 0.2);
+}
+
+.file-button input {
+    display: none;
+}
+
+.info {
+    font-size: 0.8rem;
+    opacity: 0.75;
+}
+
+.info:empty {
+    display: none;
+}
+
+.top .name {
+    flex: 1;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.top .total {
+    font-size: 0.85rem;
+    opacity: 0.75;
+    white-space: nowrap;
+}
+
+.head .where {
+    flex: 1;
+    min-width: 0;
+}
+
+.head .label {
+    font-size: 1.5rem;
+    font-weight: 700;
+    line-height: 1.15;
+}
+
+.head .section {
+    font-size: 0.85rem;
+    opacity: 0.75;
+}
+
+.head .left {
+    font-size: 2.8rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+}
+
+.head .left.soon {
+    color: rgb(255 204 63);
+}
+
+.nums {
+    align-items: stretch;
+}
+
+.num {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    background: rgb(255 255 255 / 0.06);
+    border-radius: 0.4rem;
+    padding: 0.2rem 0.4rem;
+}
+
+.num key {
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    opacity: 0.65;
+}
+
+.num b {
+    font-size: 1.6rem;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.num small {
+    font-size: 0.75rem;
+    opacity: 0.75;
+    white-space: nowrap;
+}
+
+.num.cad.none b {
+    opacity: 0.4;
+}
+
+.num.cad.off {
+    background: rgb(255 102 57 / 0.35);
+}
+
+.note {
+    font-size: 1.15rem;
+    line-height: 1.25;
+    padding: 0.3rem 0.5rem;
+    border-left: 0.25rem solid rgb(255 204 63);
+    background: rgb(255 204 63 / 0.1);
+    white-space: pre-wrap;
+}
+
+.section-note {
+    font-size: 0.95rem;
+    line-height: 1.25;
+    padding: 0.25rem 0.5rem;
+    border-left: 0.25rem solid rgb(51 140 255);
+    background: rgb(51 140 255 / 0.1);
+    white-space: pre-wrap;
+}
+
+#graph {
+    width: 100%;
+    height: 5.5rem;
+    flex: 0 0 auto;
+}
+
+.next {
+    font-size: 0.9rem;
+    opacity: 0.85;
+}
+
+.desc {
+    font-size: 0.9rem;
+    line-height: 1.3;
+    white-space: pre-wrap;
+    background: rgb(255 255 255 / 0.06);
+    border-radius: 0.4rem;
+    padding: 0.4rem 0.5rem;
+}
+
+.desc-title {
+    font-weight: 600;
+    margin-bottom: 0.2rem;
+}
+
+.controls {
+    display: flex;
+    gap: 0.4rem;
+    margin-top: auto;
+}
+
+.controls button {
+    flex: 1 1 0;
+    font-size: 1.1rem;
+    padding: 0.55em 0.4em;
+}
+
+.controls button.small {
+    flex: 0.7 1 0;
+    font-size: 0.95rem;
+}
+
+.controls button.primary {
+    flex: 1.6 1 0;
+    background: rgb(89 191 89 / 0.35);
+}
+
+html.running .controls button.primary {
+    background: rgb(255 204 63 / 0.3);
+}
+
+html.auto-paused .head .left {
+    opacity: 0.5;
+}
+
+html:not(.has-plan) .head,
+html:not(.has-plan) .nums,
+html:not(.has-plan) #graph,
+html:not(.has-plan) .controls {
+    display: none;
+}

@@ -1,0 +1,427 @@
+/*
+ * Free Ride Workout — a Sauce for Zwift mod.
+ * Copyright (C) 2026 Paul Curtis
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * A workout as a timeline. Input: Sauce's parsed workout (rpc.getWorkout: {name, author, description, workout:
+ * [{type, ...attributes, textEvents}]}) or parseZwo() of a .zwo file, which gives the same shape.
+ *
+ * What the coach writes in TrainingPeaks and how it reaches Zwift (.zwo, TrainingPeaks exports from 2020):
+ *   - a 2-part repeat ("8× 10 s on / 440 s off") is one IntervalsT (Repeat, OnDuration/OnPower, OffDuration/OffPower);
+ *   - a .zwo has no repeat of 3+ parts, so "x, y, z, repeat n times" arrives UNROLLED as n × 3 plain steps. The plan
+ *     finds runs of 2–8 steps repeated 2+ times (same kind, length, power, cadence) and labels them
+ *     "interval 3 of 5 · part 2 of 3", like an IntervalsT;
+ *   - cadence targets are step attributes: Cadence (or CadenceLow / CadenceHigh); IntervalsT Cadence = the on part,
+ *     CadenceResting = the off part;
+ *   - notes for a step are <textevent timeoffset message/> inside it (offset from the step's start; for an IntervalsT
+ *     from the whole block's start), and the description often has a paragraph per section ("Warm Up: …",
+ *     "Main Set: …", "Main set 2: …", "Cool Down: …"): those are matched to the sections (sectionNotes).
+ * Power is a fraction of FTP (a few files use percent). Warmup / Cooldown / Ramp go from PowerLow to PowerHigh
+ * (a cooldown has Low > High). Strings are XML-decoded here (Sauce leaves &apos; etc. as is).
+ */
+
+const ENTITIES = {amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' '};
+
+export function decodeXml(s) {
+    if (s == null) return '';
+    return String(s).replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (m, e) => {
+        if (e[0] === '#') {
+            const code = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+            return Number.isFinite(code) ? String.fromCodePoint(code) : m;
+        }
+        return ENTITIES[e.toLowerCase()] ?? m;
+    });
+}
+
+const attrsOf = s => {
+    const o = {};
+    for (const m of String(s || '').matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) o[m[1]] = m[2] ?? m[3];
+    return o;
+};
+
+/*
+ * A .zwo file -> Sauce's getWorkout shape. A real XML walk (Sauce's own reader goes line by line): steps may be
+ * self-closing or hold text events; a text event outside any step is kept on the workout (absolute time).
+ */
+export function parseZwo(text) {
+    const src = String(text || '');
+    const out = {workout: [], textEvents: []};
+    const head = src.split(/<workout>/i)[0];
+    for (const tag of ['name', 'author', 'description', 'sportType', 'category']) {
+        const m = new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)</${tag}>`, 'i').exec(head);
+        if (m) out[tag] = m[1].trim();
+    }
+    out.tags = [...head.matchAll(/<tag\s+name\s*=\s*"([^"]*)"\s*\/?>/gi)].map(m => m[1]);
+    const body = /<workout>([\s\S]*?)<\/workout>/i.exec(src);
+    let cur = null;
+    let total = 0;
+    for (const m of (body ? body[1] : '').replace(/<!--[\s\S]*?-->/g, '').matchAll(/<(\/?)([\w-]+)([^>]*?)(\/?)>/g)) {
+        const [, close, name, rest, selfClose] = m;
+        const type = name.toLowerCase();
+        const isText = type === 'textevent' || type === 'textnotification';
+        if (close) {
+            if (!isText) cur = null;
+            continue;
+        }
+        const step = {type, ...attrsOf(rest)};
+        if (isText) {
+            (cur ? (cur.textEvents ||= []) : out.textEvents).push(step);
+            continue;
+        }
+        if (type === 'intervalst') {
+            step.Duration = String((parseInt(step.OnDuration) + parseInt(step.OffDuration)) * parseInt(step.Repeat));
+        }
+        out.workout.push(step);
+        const d = parseInt(step.Duration);
+        if (Number.isFinite(d)) total += d;
+        cur = selfClose ? null : step;
+    }
+    out.totalDuration = total;
+    if (!out.textEvents.length) delete out.textEvents;
+    return out;
+}
+
+const num = v => {
+    if (v == null || v === '') return null;
+    const x = Number(v);
+    return Number.isFinite(x) ? x : null;
+};
+const frac = v => {
+    const x = num(v);
+    return x == null ? null : x > 3 ? x / 100 : x;
+};
+/* Attributes looked up without regard to case (CadenceResting, cadenceResting, ...). */
+const lower = o => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [k.toLowerCase(), v]));
+
+const cadenceOf = (a, which = 'cadence') => {
+    const one = num(a[which]);
+    const lo = num(a[`${which}low`]), hi = num(a[`${which}high`]);
+    if (lo != null || hi != null) return {low: lo ?? hi, high: hi ?? lo};
+    return one != null && one > 0 ? {low: one, high: one} : null;
+};
+
+const textEventsOf = s => (s.textEvents || []).map(t => {
+    const a = lower(t);
+    return {offS: num(a.timeoffset) ?? 0, text: decodeXml(a.message ?? a.text ?? '').trim()};
+}).filter(n => n.text);
+
+/* One step of the file -> its atoms (an IntervalsT gives Repeat × 2). Notes stay as offsets from the step's start. */
+function atomsOfStep(s, srcIdx) {
+    const a = lower(s);
+    const type = String(a.type || '').toLowerCase();
+    const notes = textEventsOf(s);
+    if (type === 'intervalst' || type === 'intervals') {
+        const reps = Math.max(1, num(a.repeat) ?? 1);
+        const on = num(a.onduration) ?? 0, off = num(a.offduration) ?? 0;
+        const onP = frac(a.onpower), offP = frac(a.offpower);
+        const onLo = frac(a.poweronlow), onHi = frac(a.poweronhigh);
+        const atoms = [];
+        for (let r = 0; r < reps; r++) {
+            atoms.push({kind: 'on', durS: on, fromFrac: onP ?? onLo, toFrac: onP ?? onHi ?? onLo,
+                        cadence: cadenceOf(a), srcIdx, rep: r + 1, reps, part: 1, parts: 2, partName: 'on'});
+            atoms.push({kind: 'off', durS: off, fromFrac: offP, toFrac: offP,
+                        cadence: cadenceOf(a, 'cadenceresting'), srcIdx, rep: r + 1, reps, part: 2, parts: 2,
+                        partName: 'recover'});
+        }
+        return {atoms: atoms.filter(x => x.durS > 0), notes, intervals: true};
+    }
+    const dur = num(a.duration) ?? 0;
+    let kind, fromFrac, toFrac;
+    if (type === 'warmup' || type === 'cooldown' || type === 'ramp') {
+        kind = type;
+        fromFrac = frac(a.powerlow);
+        toFrac = frac(a.powerhigh) ?? fromFrac;
+        fromFrac ??= toFrac;
+    } else if (type === 'freeride' || type === 'free') {
+        kind = 'free';
+        fromFrac = toFrac = null;
+    } else if (type === 'maxeffort') {
+        kind = 'max';
+        fromFrac = toFrac = null;
+    } else {
+        kind = 'steady';
+        fromFrac = toFrac = frac(a.power) ?? frac(a.powerlow) ?? null;
+        const hi = frac(a.powerhigh);
+        if (a.power == null && hi != null) toFrac = hi;
+    }
+    return {atoms: dur > 0 ? [{kind, durS: dur, fromFrac, toFrac, cadence: cadenceOf(a), srcIdx}] : [], notes};
+}
+
+const r3 = x => (x == null ? 'n' : Math.round(x * 1000));
+const sameStep = (x, y) => x.kind === y.kind && x.durS === y.durS && r3(x.fromFrac) === r3(y.fromFrac) &&
+    r3(x.toFrac) === r3(y.toFrac) && (x.cadence?.low ?? 0) === (y.cadence?.low ?? 0) &&
+    (x.cadence?.high ?? 0) === (y.cadence?.high ?? 0);
+
+const MAX_PARTS = 8;
+
+/*
+ * Unrolled repeats: from each free atom, the run of k parts (2..8) repeated n ≥ 2 times covering the most atoms
+ * (fewer parts on a tie). Warmup / cooldown never repeat; one step repeated (k = 1) is not a repeat.
+ */
+export function findRepeats(atoms) {
+    const free = i => atoms[i] && atoms[i].rep == null && atoms[i].kind !== 'warmup' && atoms[i].kind !== 'cooldown';
+    const found = [];
+    let i = 0;
+    while (i < atoms.length) {
+        let best = null;
+        for (let k = 2; k <= MAX_PARTS && i + 2 * k <= atoms.length; k++) {
+            let ok = true;
+            for (let j = 0; j < k; j++) if (!free(i + j)) ok = false;
+            if (!ok) break;
+            let n = 1;
+            for (;;) {
+                const at = i + n * k;
+                if (at + k > atoms.length) break;
+                let same = true;
+                for (let j = 0; j < k && same; j++) same = free(at + j) && sameStep(atoms[i + j], atoms[at + j]);
+                if (!same) break;
+                n++;
+            }
+            if (n >= 2 && (!best || n * k > best.n * best.k)) best = {k, n};
+        }
+        if (best) {
+            found.push({start: i, ...best});
+            i += best.n * best.k;
+        } else {
+            i++;
+        }
+    }
+    return found;
+}
+
+/*
+ * A 2-part repeat names its parts by power: on / recover, or over / under when both are at OVER_UNDER_FRAC of FTP
+ * or more (over-unders have no recovery); 3+ parts are "part 2 of 3".
+ */
+export const OVER_UNDER_FRAC = 0.8;
+
+function nameParts(group) {
+    if (group.length !== 2) return;
+    const [a, b] = group;
+    const pa = a.fromFrac ?? 0, pb = b.fromFrac ?? 0;
+    if (pa === pb) return;
+    const [hi, lo] = pa > pb ? [a, b] : [b, a];
+    const ou = Math.min(pa, pb) >= OVER_UNDER_FRAC;
+    hi.partName = ou ? 'over' : 'on';
+    lo.partName = ou ? 'under' : 'recover';
+}
+
+const SECTION_RE = /^\s*(warm[\s-]*up|cool[\s-]*down|main\s*set(?:\s*#?\s*(\d+))?|set\s*#?\s*(\d+))\s*[:\-–—]\s*([\s\S]*)$/i;
+
+/*
+ * The description's section paragraphs: [{key: 'warmup' | 'cooldown' | 'set', n, text}]. A line without a label
+ * continues the section above it; text before the first label (and every unlabeled description) stays general.
+ */
+export function sectionNotes(description) {
+    const out = [];
+    let cur = null;
+    for (const line of decodeXml(description).split(/\r?\n/)) {
+        const m = SECTION_RE.exec(line);
+        if (m) {
+            const label = m[1].toLowerCase().replace(/[\s-]+/g, '');
+            const key = label.startsWith('warm') ? 'warmup' : label.startsWith('cool') ? 'cooldown' : 'set';
+            cur = {key, n: key === 'set' ? Number(m[2] || m[3] || 1) : null, text: m[4].trim()};
+            out.push(cur);
+        } else if (cur && line.trim()) {
+            cur.text += `\n${line.trim()}`;
+        } else if (!line.trim()) {
+            cur = null;
+        }
+    }
+    return out.filter(s => s.text);
+}
+
+/*
+ * The plan: {name, author, description, totalS, atoms, blocks, notes}.
+ *   atom  {i, kind, startS, durS, fromFrac, toFrac, cadence {low, high} | null, blockId, rep, reps, part, parts,
+ *          partName, label}
+ *   block {id, kind: 'intervals' | 'repeat' | 'single', title, startS, endS, first, last (atom indexes), reps, parts,
+ *          sectionNote}
+ *   notes [{atS, text, atom}] in time order (the coach's step notes, absolute seconds).
+ */
+export function buildPlan(workout) {
+    const w = workout || {};
+    const atoms = [];
+    const rawNotes = [];
+    const intervalAtoms = [];
+    for (const [si, s] of (w.workout || []).entries()) {
+        const {atoms: got, notes, intervals} = atomsOfStep(s, si);
+        const first = atoms.length;
+        atoms.push(...got);
+        if (intervals && got.length) intervalAtoms.push([first, atoms.length - 1]);
+        for (const n of notes) rawNotes.push({...n, firstAtom: first, srcIdx: si});
+    }
+    let t = 0;
+    for (const [i, a] of atoms.entries()) {
+        a.i = i;
+        a.startS = t;
+        t += a.durS;
+    }
+    const totalS = t;
+
+    // blocks: IntervalsT as they came, unrolled repeats found, every other atom on its own
+    const blockOf = new Array(atoms.length).fill(null);
+    const blocks = [];
+    for (const [first, last] of intervalAtoms) {
+        const b = {kind: 'intervals', first, last, reps: atoms[first].reps, parts: 2};
+        blocks.push(b);
+        for (let i = first; i <= last; i++) blockOf[i] = b;
+        for (let i = first; i < last; i += 2) nameParts([atoms[i], atoms[i + 1]]);
+    }
+    for (const {start, k, n} of findRepeats(atoms)) {
+        const b = {kind: 'repeat', first: start, last: start + k * n - 1, reps: n, parts: k};
+        blocks.push(b);
+        for (let r = 0; r < n; r++) {
+            const group = [];
+            for (let p = 0; p < k; p++) {
+                const a = atoms[start + r * k + p];
+                Object.assign(a, {rep: r + 1, reps: n, part: p + 1, parts: k});
+                group.push(a);
+                blockOf[start + r * k + p] = b;
+            }
+            nameParts(group);
+        }
+    }
+    for (const [i, a] of atoms.entries()) {
+        if (!blockOf[i]) {
+            const b = {kind: 'single', first: i, last: i, reps: null, parts: null};
+            blocks.push(b);
+            blockOf[i] = b;
+        }
+    }
+    blocks.sort((x, y) => x.first - y.first);
+    let setN = 0;
+    for (const [id, b] of blocks.entries()) {
+        b.id = id;
+        b.startS = atoms[b.first].startS;
+        b.endS = atoms[b.last].startS + atoms[b.last].durS;
+        const k = atoms[b.first].kind;
+        b.section = b.kind === 'single' && (k === 'warmup' || k === 'cooldown') ? k : 'set';
+        if (b.section === 'set') b.setN = ++setN;
+        b.title = b.section === 'warmup' ? 'Warm up' : b.section === 'cooldown' ? 'Cool down' :
+            b.kind === 'single' ? `Set ${b.setN}` : `Set ${b.setN}: ${b.reps}×`;
+        for (let i = b.first; i <= b.last; i++) atoms[i].blockId = id;
+    }
+    for (const a of atoms) a.label = atomLabel(a);
+
+    // the description's sections onto the blocks; unmatched ones stay in the description only
+    for (const s of sectionNotes(w.description)) {
+        const hits = s.key === 'set' ? blocks.filter(b => b.setN === s.n) : blocks.filter(b => b.section === s.key);
+        for (const b of hits) b.sectionNote = b.sectionNote ? `${b.sectionNote}\n${s.text}` : s.text;
+    }
+
+    // step notes: offsets from the step's start (an IntervalsT's from the block's start); top-level ones absolute
+    const notes = [];
+    for (const n of rawNotes) {
+        const base = atoms[n.firstAtom] ? atoms[n.firstAtom].startS : null;
+        if (base == null) continue;
+        notes.push({atS: Math.min(base + n.offS, Math.max(0, totalS - 1)), text: n.text});
+    }
+    for (const n of (w.textEvents || [])) {
+        const a = lower(n);
+        const text = decodeXml(a.message ?? '').trim();
+        if (text) notes.push({atS: num(a.timeoffset) ?? 0, text});
+    }
+    notes.sort((x, y) => x.atS - y.atS);
+    for (const n of notes) n.atom = atomAt(atoms, n.atS);
+
+    return {
+        name: decodeXml(w.name).trim() || 'Workout',
+        author: decodeXml(w.author).trim(),
+        description: decodeXml(w.description).trim(),
+        totalS, atoms, blocks, notes,
+    };
+}
+
+const KIND_NAMES = {warmup: 'Warm up', cooldown: 'Cool down', ramp: 'Ramp', steady: 'Steady', free: 'Free ride',
+                    max: 'All out', on: 'On', off: 'Recover'};
+
+function atomLabel(a) {
+    if (a.rep == null) return KIND_NAMES[a.kind] || 'Step';
+    const part = a.partName ? ` · ${a.partName}` : a.parts > 1 ? ` · part ${a.part} of ${a.parts}` : '';
+    return `Interval ${a.rep} of ${a.reps}${part}`;
+}
+
+/* The atom index at time t (s from the start); the last atom past the end, -1 before the start. */
+export function atomAt(atoms, t) {
+    if (!atoms.length || t < 0) return -1;
+    let lo = 0, hi = atoms.length - 1;
+    while (lo < hi) {
+        const mid = (lo + hi + 1) >> 1;
+        if (atoms[mid].startS <= t) lo = mid;
+        else hi = mid - 1;
+    }
+    return lo;
+}
+
+/* Target as a fraction of FTP at `into` seconds into an atom (ramps straight from fromFrac to toFrac). */
+export function fracAt(atom, into) {
+    if (!atom || atom.fromFrac == null) return null;
+    if (atom.toFrac == null || atom.toFrac === atom.fromFrac || !atom.durS) return atom.fromFrac;
+    const x = Math.max(0, Math.min(1, into / atom.durS));
+    return atom.fromFrac + (atom.toFrac - atom.fromFrac) * x;
+}
+
+/*
+ * Where the workout is at t seconds: {done, atom, block, next, intoS, leftS, blockLeftS, frac, note, noteAtS,
+ * nextNote}. The coach's note is shown from its time until the next note (it vanishes on the Garmin).
+ */
+export function positionAt(plan, t) {
+    const {atoms, blocks, notes, totalS} = plan;
+    const done = t >= totalS;
+    const idx = atomAt(atoms, Math.min(t, Math.max(0, totalS - 1e-6)));
+    const atom = idx >= 0 ? atoms[idx] : null;
+    const block = atom ? blocks[atom.blockId] : null;
+    const intoS = atom ? Math.max(0, t - atom.startS) : 0;
+    let note = null;
+    for (const n of notes) {
+        if (n.atS <= t) note = n;
+        else break;
+    }
+    const nextNote = notes.find(n => n.atS > t) || null;
+    return {
+        done,
+        atom, block,
+        next: atom ? atoms[idx + 1] || null : atoms[0] || null,
+        intoS,
+        leftS: atom ? Math.max(0, atom.startS + atom.durS - t) : 0,
+        blockLeftS: block ? Math.max(0, block.endS - t) : 0,
+        totalLeftS: Math.max(0, totalS - t),
+        frac: fracAt(atom, intoS),
+        note,
+        nextNote,
+    };
+}
+
+export const watts = (f, ftpW) => (f != null && Number.isFinite(ftpW) && ftpW > 0 ? Math.round(f * ftpW) : null);
+
+/* "245 W" / "180 → 220 W" / "free ride" / "all out"; with no FTP, percent. */
+export function targetText(atom, ftpW) {
+    if (!atom) return '';
+    if (atom.kind === 'free') return 'free ride';
+    if (atom.kind === 'max') return 'all out';
+    const one = f => {
+        const w = watts(f, ftpW);
+        return w != null ? `${w}` : `${Math.round(f * 100)}%`;
+    };
+    if (atom.fromFrac == null) return '';
+    const unit = Number.isFinite(ftpW) && ftpW > 0 ? ' W' : '';
+    if (atom.toFrac != null && atom.toFrac !== atom.fromFrac) return `${one(atom.fromFrac)} → ${one(atom.toFrac)}${unit}`;
+    return `${one(atom.fromFrac)}${unit}`;
+}
+
+export const cadenceText = c => (!c ? '' : c.low === c.high ? `${c.low} rpm` : `${c.low}–${c.high} rpm`);
+
+export function fmtTime(s) {
+    if (!Number.isFinite(s)) return '–';
+    const x = Math.max(0, Math.ceil(s - 1e-9));
+    const h = Math.floor(x / 3600), m = Math.floor((x % 3600) / 60), sec = x % 60;
+    const p = n => String(n).padStart(2, '0');
+    return h ? `${h}:${p(m)}:${p(sec)}` : `${m}:${p(sec)}`;
+}
+
+/* One line for an atom ("1:00 · 150 W · 85 rpm"), for "next" and the step list. */
+export function atomLine(atom, ftpW) {
+    if (!atom) return '';
+    return [fmtTime(atom.durS), targetText(atom, ftpW), cadenceText(atom.cadence)].filter(Boolean).join(' · ');
+}
