@@ -17,6 +17,7 @@ import {buildPlan, parseZwo, positionAt, targetText, cadenceText, atomLine, fmtT
 import {WorkoutClock, StepPower, skipTarget, backTarget} from './clock.mjs';
 import {drawGraph, SPAN_S} from './graph.mjs';
 import {loadWorkoutList, todays, workoutLabel} from './workout-list.mjs';
+import {walkWorkouts} from './workout-walk.mjs';
 
 export const CHANNEL = 'free-ride-workout/v1';
 const SESSION_KEY = 'free-ride-workout-session-v1';
@@ -46,8 +47,8 @@ function saveSession(s) {
     } catch { /* a full or blocked store: the session just won't survive a reopen */ }
 }
 
-function download(name, text) {
-    const url = URL.createObjectURL(new Blob([text], {type: 'application/json'}));
+function download(name, text, type = 'application/json') {
+    const url = URL.createObjectURL(new Blob([text], {type}));
     const a = document.createElement('a');
     a.href = url;
     a.download = name;
@@ -203,6 +204,19 @@ export async function main() {
         const workout = parseZwo(await file.text());
         useWorkout(workout, {key: `file:${file.name}`, label: file.name, source: 'file'});
         e.target.value = '';
+    });
+    $('#walkLog').addEventListener('click', async () => {
+        const btn = $('#walkLog');
+        btn.disabled = true;
+        $('#info').textContent = 'Looking in every workout folder…';
+        try {
+            const {text, counts} = await walkWorkouts(Common.rpc);
+            download(`free-ride-workout-log-${stamp()}.txt`, text, 'text/plain');
+            $('#info').textContent = `Saved the workout log: ${counts.folders} folder(s), ${counts.workoutsInFolders} workout(s) in them, ` +
+                `${counts.allWorkouts} custom workout(s) in all. Send it to Claude.`;
+        } finally {
+            btn.disabled = false;
+        }
     });
     $('#saveRaw').addEventListener('click', () => {
         download(`free-ride-workout-raw-${stamp()}.json`, JSON.stringify({
