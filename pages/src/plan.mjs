@@ -18,6 +18,11 @@
  *     "Main Set: …", "Main set 2: …", "Cool Down: …"): those are matched to the sections (sectionNotes).
  * Power is a fraction of FTP (a few files use percent). Warmup / Cooldown / Ramp go from PowerLow to PowerHigh
  * (a cooldown has Low > High). Strings are XML-decoded here (Sauce leaves &apos; etc. as is).
+ *
+ * A step from a .fit (fit-workout.mjs, type 'fitstep') is a flat RANGE, as the Garmin rides it: lowW / highW in watts
+ * (shown as they are, whatever FTP is set) and lowFrac / highFrac (of the workout's ftpW: TrainingPeaks' FTP when the
+ * .zwo came with it); fromFrac = toFrac = the middle, for the graph and the repeat finder. Its name ("Hard", "Easy",
+ * "Endurance") is the step's label, as on the Garmin.
  */
 
 const ENTITIES = {amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' '};
@@ -106,10 +111,22 @@ const textEventsOf = s => (s.textEvents || []).map(t => {
 }).filter(n => n.text);
 
 /* One step of the file -> its atoms (an IntervalsT gives Repeat × 2). Notes stay as offsets from the step's start. */
-function atomsOfStep(s, srcIdx) {
+function atomsOfStep(s, srcIdx, ftpW = null) {
     const a = lower(s);
     const type = String(a.type || '').toLowerCase();
     const notes = textEventsOf(s);
+    if (type === 'fitstep') {
+        const ref = num(ftpW) > 0 ? num(ftpW) : null;
+        const lowW = num(a.loww), highW = num(a.highw);
+        const fracOf = (w, pct) => (pct != null ? pct / 100 : w != null && ref ? w / ref : null);
+        const lowFrac = fracOf(lowW, num(a.lowpct)), highFrac = fracOf(highW, num(a.highpct));
+        const mid = lowFrac != null && highFrac != null ? (lowFrac + highFrac) / 2 : lowFrac ?? highFrac;
+        const kind = ['warmup', 'cooldown', 'free'].includes(a.kind) ? a.kind : 'steady';
+        const dur = num(a.duration) ?? 0;
+        return {atoms: dur > 0 ? [{kind, durS: dur, fromFrac: kind === 'free' ? null : mid, toFrac: kind === 'free' ? null : mid,
+                                   lowFrac, highFrac, lowW, highW, cadence: cadenceOf(a), srcIdx,
+                                   stepName: String(a.name || '').trim() || null}] : [], notes};
+    }
     if (type === 'intervalst' || type === 'intervals') {
         const reps = Math.max(1, num(a.repeat) ?? 1);
         const on = num(a.onduration) ?? 0, off = num(a.offduration) ?? 0;
@@ -149,6 +166,7 @@ function atomsOfStep(s, srcIdx) {
 
 const r3 = x => (x == null ? 'n' : Math.round(x * 1000));
 const sameStep = (x, y) => x.kind === y.kind && x.durS === y.durS && r3(x.fromFrac) === r3(y.fromFrac) &&
+    (x.lowW ?? null) === (y.lowW ?? null) && (x.highW ?? null) === (y.highW ?? null) && (x.stepName ?? '') === (y.stepName ?? '') &&
     r3(x.toFrac) === r3(y.toFrac) && (x.cadence?.low ?? 0) === (y.cadence?.low ?? 0) &&
     (x.cadence?.high ?? 0) === (y.cadence?.high ?? 0);
 
@@ -253,7 +271,7 @@ export function buildPlan(workout) {
     const rawNotes = [];
     const intervalAtoms = [];
     for (const [si, s] of (w.workout || []).entries()) {
-        const {atoms: got, notes, intervals} = atomsOfStep(s, si);
+        const {atoms: got, notes, intervals} = atomsOfStep(s, si, w.ftpW);
         const first = atoms.length;
         atoms.push(...got);
         if (intervals && got.length) intervalAtoms.push([first, atoms.length - 1]);
@@ -361,6 +379,8 @@ export function buildPlan(workout) {
         author: decodeXml(w.author).trim(),
         description: decodeXml(w.description).trim(),
         totalS, atoms, blocks, notes,
+        ftpW: num(w.ftpW) > 0 ? num(w.ftpW) : null,   // the FTP a .fit's percent is of (TrainingPeaks'), else null
+        source: w.source || null,
     };
 }
 
@@ -370,8 +390,10 @@ const KIND_NAMES = {warmup: 'Warm up', cooldown: 'Cool down', ramp: 'Ramp', stea
 /* A repeat's step: "On 3/9", "Recover 3/9" (named parts), "3/5 · part 2/3" (0.2.2, the user: "The progress in the
    sets of intervals should display 3/9"; was "Interval 3 of 9 · on"). */
 function atomLabel(a) {
-    if (a.rep == null) return KIND_NAMES[a.kind] || 'Step';
+    const named = a.stepName ? a.stepName[0].toUpperCase() + a.stepName.slice(1) : null;   // the .fit's, as on the Garmin
+    if (a.rep == null) return named || KIND_NAMES[a.kind] || 'Step';
     const n = `${a.rep}/${a.reps}`;
+    if (named) return `${named} ${n}`;
     if (a.partName) return `${a.partName[0].toUpperCase()}${a.partName.slice(1)} ${n}`;
     return a.parts > 1 ? `${n} · part ${a.part}/${a.parts}` : n;
 }
@@ -443,10 +465,25 @@ const unitsOf = (units, ftpW) => {
 export const pctText = f => `${Math.round(f * 100)}%`;
 
 /* "245 W" / "180 → 220 W" / "95%" / "245 W (95%)" / "free ride" / "all out", by units. */
+/* A .fit step's range: "171–195 W" / "70–80%" / "171–195 W (70–80%)"; null when the step has none. */
+function rangeText(atom, units) {
+    const hasW = atom.lowW != null && atom.highW != null;
+    const hasP = atom.lowFrac != null && atom.highFrac != null;
+    if (!hasW && !hasP) return null;
+    const span = (a, b, f) => (a === b ? f(a) : `${f(a)}–${f(b)}`);
+    const w = hasW ? `${span(atom.lowW, atom.highW, x => x)} W` : null;
+    const p = hasP ? span(Math.round(atom.lowFrac * 100), Math.round(atom.highFrac * 100), x => x) + '%' : null;
+    if (units === 'pct') return p || w;
+    if (units === 'both') return w && p ? `${w} (${p})` : w || p;
+    return w || p;
+}
+
 export function targetText(atom, ftpW, units = 'watts') {
     if (!atom) return '';
     if (atom.kind === 'free') return 'free ride';
     if (atom.kind === 'max') return 'all out';
+    const range = rangeText(atom, TARGET_UNITS.includes(units) ? units : 'watts');
+    if (range) return range;
     if (atom.fromFrac == null) return '';
     const u = unitsOf(units, ftpW);
     const ramp = atom.toFrac != null && atom.toFrac !== atom.fromFrac;
@@ -461,6 +498,11 @@ export function targetText(atom, ftpW, units = 'watts') {
  */
 export function targetShown(atom, frac, ftpW, units = 'watts') {
     if (!atom) return {main: '', sub: ''};
+    const u0 = TARGET_UNITS.includes(units) ? units : 'watts';
+    if (rangeText(atom, u0)) {   // a .fit range: as the Garmin shows it; both = the percent small
+        if (u0 !== 'both' || atom.lowW == null || atom.lowFrac == null) return {main: rangeText(atom, u0), sub: ''};
+        return {main: rangeText(atom, 'watts'), sub: `${rangeText(atom, 'pct')} FTP`};
+    }
     const u = unitsOf(units, ftpW);
     const ramp = atom.fromFrac != null && atom.toFrac != null && atom.toFrac !== atom.fromFrac && frac != null;
     if (!ramp) {

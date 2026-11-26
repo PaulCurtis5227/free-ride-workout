@@ -5,6 +5,8 @@
  *
  * The graph: SPAN_S into the past and the future around now. The workout's targets as blocks in Zwift's zone
  * colors (ramps sloped), your power as a line over the past, a line at now, a mark where each coach's note shows.
+ * A .fit step's range (0.4.0): the block up to the range's bottom, the range itself as a brighter band on top, as
+ * TrainingPeaks and the Garmin draw it.
  */
 
 export const SPAN_S = 120;
@@ -20,7 +22,7 @@ export function zoneColor(f) {
     return 'rgb(255 51 12)';
 }
 
-/* The target's polygons inside [t0, t1]: [{x0, x1, f0, f1, color}] in seconds and FTP fractions. */
+/* The target's polygons inside [t0, t1]: [{x0, x1, f0, f1, lo, hi, color}] in seconds and FTP fractions (lo / hi: a range). */
 export function targetShapes(plan, t0, t1) {
     const out = [];
     for (const a of plan.atoms) {
@@ -30,7 +32,9 @@ export function targetShapes(plan, t0, t1) {
         const at = x => (a.fromFrac == null ? null :
             a.toFrac == null || !a.durS ? a.fromFrac : a.fromFrac + (a.toFrac - a.fromFrac) * (x - s) / a.durS);
         const f0 = at(x0), f1 = at(x1);
-        out.push({x0, x1, f0, f1, kind: a.kind, color: zoneColor(Math.max(f0 ?? 0, f1 ?? 0) || null)});
+        const range = a.lowFrac != null && a.highFrac != null && a.highFrac > a.lowFrac;
+        out.push({x0, x1, f0, f1, kind: a.kind, lo: range ? a.lowFrac : null, hi: range ? a.highFrac : null,
+                  color: zoneColor(Math.max(f0 ?? 0, f1 ?? 0) || null)});
     }
     return out;
 }
@@ -46,7 +50,7 @@ export function drawGraph(ctx, {w, h, plan, t, history, ftpW}) {
     const t0 = t - SPAN_S, t1 = t + SPAN_S;
     const shapes = targetShapes(plan, t0, t1);
     const past = (history || []).filter(p => p.t >= t0 && p.t <= t);
-    const maxF = Math.max(1.2, ...shapes.flatMap(s => [s.f0 ?? 0, s.f1 ?? 0]), ...past.map(p => p.w / ftp));
+    const maxF = Math.max(1.2, ...shapes.flatMap(s => [s.f0 ?? 0, s.f1 ?? 0, s.hi ?? 0]), ...past.map(p => p.w / ftp));
     const pad = 2;
     const X = x => ((x - t0) / (t1 - t0)) * w;
     const Y = f => h - pad - (Math.max(0, f) / (maxF * 1.08)) * (h - 2 * pad);
@@ -62,9 +66,10 @@ export function drawGraph(ctx, {w, h, plan, t, history, ftpW}) {
     ctx.setLineDash([]);
 
     for (const s of shapes) {
-        const f0 = s.f0 ?? 0.3, f1 = s.f1 ?? 0.3;
+        const past = s.x1 <= t;
+        const f0 = s.lo ?? s.f0 ?? 0.3, f1 = s.lo ?? s.f1 ?? 0.3;
         ctx.fillStyle = s.color;
-        ctx.globalAlpha = s.x1 <= t ? 0.45 : 0.85;
+        ctx.globalAlpha = past ? 0.45 : 0.85;
         ctx.beginPath();
         ctx.moveTo(X(s.x0) + 0.5, h);
         ctx.lineTo(X(s.x0) + 0.5, Y(f0));
@@ -72,6 +77,12 @@ export function drawGraph(ctx, {w, h, plan, t, history, ftpW}) {
         ctx.lineTo(X(s.x1) - 0.5, h);
         ctx.closePath();
         ctx.fill();
+        if (s.hi != null) {   // the range: a brighter band from its bottom to its top
+            ctx.globalAlpha = past ? 0.6 : 1;
+            ctx.fillRect(X(s.x0) + 0.5, Y(s.hi), Math.max(0, X(s.x1) - X(s.x0) - 1), Math.max(1, Y(s.lo) - Y(s.hi)));
+            ctx.fillStyle = 'rgb(255 255 255 / 0.35)';
+            ctx.fillRect(X(s.x0) + 0.5, Y(s.hi), Math.max(0, X(s.x1) - X(s.x0) - 1), Math.max(1, Y(s.lo) - Y(s.hi)));
+        }
     }
     ctx.globalAlpha = 1;
 

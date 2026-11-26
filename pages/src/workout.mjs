@@ -16,6 +16,7 @@ import * as Common from '/pages/src/common.mjs';
 import {buildPlan, parseZwo, positionAt, targetShown, cadenceText, atomLine, fmtTime, watts} from './plan.mjs';
 import {WorkoutClock, StepPower, skipTarget, backTarget} from './clock.mjs';
 import {drawGraph, SPAN_S} from './graph.mjs';
+import {fitWorkout, combineWorkout} from './fit-workout.mjs';
 
 export const CHANNEL = 'free-ride-workout/v1';
 const SESSION_KEY = 'free-ride-workout-session-v1';
@@ -123,7 +124,7 @@ export async function main() {
         saveSession(session);
     }
 
-    /* ----- the workout: a .zwo you open ----- */
+    /* ----- the workout: a .fit and / or .zwo you open ----- */
 
     /*
      * 0.3.0 (the user: "go with 2"): the rider downloads the coach's .zwo from TrainingPeaks into Downloads as usual,
@@ -132,24 +133,41 @@ export async function main() {
      * folder of its own would move the browser's save location. Zwift's own list is gone too: Zwift keeps the coach's
      * workouts in memory, where Sauce can't read them.
      */
-    const HINT = "Download today's workout from TrainingPeaks as a .zwo, then press Open .zwo and pick it.";
+    /*
+     * 0.4.0 (the user: "User selects either fit, or zwo"): pick the .fit, the .zwo, or both (Shift+click: TrainingPeaks
+     * names them alike, so they sit together). A page can't look for the other file itself. Both = the .fit's steps (the
+     * Garmin's ranges, names, cadence) with the .zwo's notes; one alone says what the other would add.
+     */
+    const HINT = "Download today's workout from TrainingPeaks as a .fit and a .zwo, then press Open workout and pick both (Shift+click).";
 
-    async function loadFile(file) {
-        if (!file) return;
-        if (!/\.(zwo|xml)$/i.test(file.name)) {
-            $('#info').textContent = `${file.name} isn't a workout: use the .zwo from TrainingPeaks.`;
-            return;
-        }
+    async function loadFiles(files) {
+        const list = [...(files || [])];
+        if (!list.length) return;
         if (clock.running) {
             $('#info').textContent = 'Pause first: a workout is running.';
             return;
         }
+        const fitFile = list.find(f => /\.fit$/i.test(f.name));
+        const zwoFile = list.find(f => /\.(zwo|xml)$/i.test(f.name));
+        const names = [fitFile, zwoFile].filter(Boolean).map(f => f.name);
+        if (!names.length) {
+            $('#info').textContent = `${list[0].name} isn't a workout: pick the .fit and / or the .zwo from TrainingPeaks.`;
+            return;
+        }
         try {
-            const workout = parseZwo(await file.text());
-            useWorkout(workout, {key: `file:${file.name}@${file.lastModified ?? ''}`, label: file.name, source: 'file'});
-            $('#info').textContent = `Loaded ${plan ? plan.name : file.name} from ${file.name}.`;
+            const zwo = zwoFile ? parseZwo(await zwoFile.text()) : null;
+            const zwoPlan = zwo ? buildPlan(zwo) : null;
+            const fit = fitFile ? fitWorkout(new Uint8Array(await fitFile.arrayBuffer())) : null;
+            const {workout, from, warnings} = combineWorkout({fit, zwo, zwoPlan, ftpW: ftp()});
+            const stamps = [fitFile, zwoFile].filter(Boolean).map(f => f.lastModified ?? '').join('+');
+            useWorkout(workout, {key: `file:${names.join('+')}@${stamps}`, label: names.join(' + '), source: 'file'});
+            const what = from === 'both' ? "from the .fit (targets as on your Garmin) and the .zwo (the coach's notes)" :
+                from === 'fit' ? `from ${fitFile.name}: no coach's notes (pick the .zwo with it to get them)` :
+                `from ${zwoFile.name}: targets are TrainingPeaks' middle values, no ranges (pick the .fit with it for your Garmin's)`;
+            $('#info').textContent = `Loaded ${plan ? plan.name : names[0]} ${what}.` +
+                (warnings.length ? ` Note: ${warnings.join('; ')}.` : '');
         } catch (err) {
-            $('#info').textContent = `Couldn't read ${file.name}: ${(err && err.message) || err}`;
+            $('#info').textContent = `Couldn't read ${names.join(' + ')}: ${(err && err.message) || err}`;
         }
     }
 
@@ -200,9 +218,9 @@ export async function main() {
     // says what happened either way (0.2.3: picking the workout already shown looked like nothing happened)
     $('#openZwo').addEventListener('click', () => $('#zwo').click());
     $('#zwo').addEventListener('change', e => {
-        const file = e.target.files && e.target.files[0];
+        const files = [...(e.target.files || [])];
         e.target.value = '';
-        loadFile(file);
+        loadFiles(files);
     });
     $('#saveRaw').addEventListener('click', () => {
         download(`free-ride-workout-raw-${stamp()}.json`, JSON.stringify({
@@ -273,7 +291,8 @@ export async function main() {
         }
         const ctx = canvas.getContext('2d');
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        drawGraph(ctx, {w, h, plan, t, history, ftpW: ftp()});
+        // a .fit's fractions are of TrainingPeaks' FTP: your power is drawn against the same
+        drawGraph(ctx, {w, h, plan, t, history, ftpW: plan.ftpW || ftp()});
     }
 
     let lastPublish = 0;
@@ -311,7 +330,7 @@ export async function main() {
             const shown = targetShown(a, pos.frac, f, settings.targetUnits);
             $('#target').textContent = shown.main;
             // watts asked for but no FTP known yet: say so rather than show percent without a word
-            const wantW = settings.targetUnits !== 'pct' && !(f > 0) && a.fromFrac != null && a.kind !== 'free' && a.kind !== 'max';
+            const wantW = settings.targetUnits !== 'pct' && !(f > 0) && a.lowW == null && a.fromFrac != null && a.kind !== 'free' && a.kind !== 'max';
             $('#targetSub').textContent = wantW ? 'no FTP: set it in settings' : shown.sub;
             const avg = stepPower.avg(a.i);
             $('#avg').textContent = avg != null ? `${avg}` : '–';
@@ -341,7 +360,7 @@ export async function main() {
                 v: 1, t: n, running: clock.running, started: clock.started, done: pos.done, workout: plan.name,
                 label: a ? a.label : null, kind: a ? a.kind : null, set: pos.block ? pos.block.title : null,
                 rep: a?.rep ?? null, reps: a?.reps ?? null, part: a?.part ?? null, parts: a?.parts ?? null,
-                leftS: pos.leftS, targetW: watts(pos.frac, f), targetFrac: pos.frac, cadence: a?.cadence ?? null,
+                leftS: pos.leftS, targetW: a && a.lowW != null && a.highW != null ? Math.round((a.lowW + a.highW) / 2) : watts(pos.frac, f), targetFrac: pos.frac, cadence: a?.cadence ?? null,
                 avgW: a ? stepPower.avg(a.i) : null, note: pos.note ? pos.note.text : null,
                 next: pos.next ? pos.next.label : null,
             });

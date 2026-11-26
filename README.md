@@ -6,7 +6,7 @@ workout; this shows it on screen, with more than the bike computer can. A [Sauce
 
 - **Where you are:** time left in the step, "On 3/9", or "3/5 · part 2/3" when the parts have no names (also for repeats of 3 or more parts,
   which Zwift's workout files spell out step by step), the set and the time left in it, the time left overall.
-- **What to ride:** the target in watts from your FTP (ramps show where they are now), the step's average power and
+- **What to ride:** the target as your Garmin has it (171–195 W, from the .fit), or from your FTP for a .zwo alone (ramps show where they are now), the step's average power and
   the last step's, the cadence target next to your cadence (red when 5 rpm off).
 - **The coach's notes:** a step's note shows at its time and stays for that step (a repeat: its whole set) or until
   the next note; Notes shows the whole description.
@@ -21,9 +21,14 @@ workout; this shows it on screen, with more than the bike computer can. A [Sauce
 **Getting the workout.** Zwift shows TrainingPeaks workouts under Custom › TrainingPeaks but keeps them inside the
 game, where Sauce can't read them. So:
 
-1. Just before the ride: in TrainingPeaks, open the workout and download it as a **.zwo** (it lands in Downloads, as
-   usual). The plan can change, so download on the day rather than a week ahead.
-2. Press **Open .zwo** and pick the file. The line under the buttons says what it loaded.
+1. Just before the ride: in TrainingPeaks, open the workout and download it as a **.fit** and as a **.zwo** (they
+   land in Downloads, as usual, with the same name). The plan can change, so download on the day.
+2. Press **Open workout** and pick both (click one, Shift+click the other). The line under the buttons says what it
+   loaded.
+
+Why both: the .fit is what your Garmin rides (each step a range in watts, 171–195 W, the step names, cadence 95–105);
+the .zwo has the coach's notes. TrainingPeaks' .zwo keeps only the middle of each range and turns the first and last
+steps into ramps. Either file alone works too: the .fit without notes, the .zwo without ranges.
 
 The workout stays loaded until you open another one, through closing and reopening the window. No TrainingPeaks or
 Zwift login in this mod. (Why not a watched folder: inside Sauce the browser's folder access hangs on Downloads, and a
