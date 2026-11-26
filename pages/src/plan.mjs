@@ -194,6 +194,7 @@ export function findRepeats(atoms) {
  * or more (over-unders have no recovery); 3+ parts are "part 2 of 3".
  */
 export const OVER_UNDER_FRAC = 0.8;
+export const EASY_FRAC = 0.75;   // a single step at or under this (fraction of FTP) is recovery / steady, not a set
 
 function nameParts(group) {
     if (group.length !== 2) return;
@@ -206,11 +207,14 @@ function nameParts(group) {
     lo.partName = ou ? 'under' : 'recover';
 }
 
-const SECTION_RE = /^\s*(warm[\s-]*up|cool[\s-]*down|main\s*set(?:\s*#?\s*(\d+))?|set\s*#?\s*(\d+))\s*[:\-–—]\s*([\s\S]*)$/i;
+// Section labels as coaches write them: "Warm Up:", "WU:", "Main Set 2:", "MS:", "Set 3 -", "Cool Down:", "CD:".
+const SECTION_RE = /^\s*(warm[\s-]*up|wu|cool[\s-]*down|cd|(?:main\s*set|ms)(?:\s*#?\s*(\d+))?|set\s*#?\s*(\d+))\s*[:\-–—]\s*([\s\S]*)$/i;
+const RULE_RE = /^\s*[-=_*~]{3,}\s*$/;   // a "-----" line between sections
 
 /*
- * The description's section paragraphs: [{key: 'warmup' | 'cooldown' | 'set', n, text}]. A line without a label
- * continues the section above it; text before the first label (and every unlabeled description) stays general.
+ * The description's section paragraphs: [{key: 'warmup' | 'cooldown' | 'set', n, text}] (n null = a main set with no
+ * number). A line without a label continues the section above it; a blank or "-----" line ends it; text before the
+ * first label (and every unlabeled description) stays general.
  */
 export function sectionNotes(description) {
     const out = [];
@@ -219,11 +223,15 @@ export function sectionNotes(description) {
         const m = SECTION_RE.exec(line);
         if (m) {
             const label = m[1].toLowerCase().replace(/[\s-]+/g, '');
-            const key = label.startsWith('warm') ? 'warmup' : label.startsWith('cool') ? 'cooldown' : 'set';
-            cur = {key, n: key === 'set' ? Number(m[2] || m[3] || 1) : null, text: m[4].trim()};
+            const key = label.startsWith('warm') || label === 'wu' ? 'warmup' :
+                label.startsWith('cool') || label === 'cd' ? 'cooldown' : 'set';
+            const n = m[2] || m[3];
+            cur = {key, n: key === 'set' && n ? Number(n) : null, text: m[4].trim()};
             out.push(cur);
+        } else if (RULE_RE.test(line)) {
+            cur = null;
         } else if (cur && line.trim()) {
-            cur.text += `\n${line.trim()}`;
+            cur.text = cur.text ? `${cur.text}\n${line.trim()}` : line.trim();
         } else if (!line.trim()) {
             cur = null;
         }
@@ -290,23 +298,42 @@ export function buildPlan(workout) {
         }
     }
     blocks.sort((x, y) => x.first - y.first);
+    /*
+     * Sections. A set = a repeat (IntervalsT or found) or a single step above EASY_FRAC. TrainingPeaks sends its
+     * warm-up openers ("fast pedal" minutes) as plain steps after the Warmup ramp: when the workout starts with a
+     * ramp, every step before the first repeat that stays under FTP is warm up too. Easy steps are "Recovery" right
+     * after a set, else "Steady"; never numbered.
+     */
+    const firstRepeat = blocks.findIndex(b => b.kind !== 'single');
+    const startsWarm = atoms.length && atoms[0].kind === 'warmup';
+    const peak = a => Math.max(a.fromFrac ?? 0, a.toFrac ?? a.fromFrac ?? 0);
     let setN = 0;
     for (const [id, b] of blocks.entries()) {
         b.id = id;
         b.startS = atoms[b.first].startS;
         b.endS = atoms[b.last].startS + atoms[b.last].durS;
-        const k = atoms[b.first].kind;
-        b.section = b.kind === 'single' && (k === 'warmup' || k === 'cooldown') ? k : 'set';
+        const a = atoms[b.first];
+        const k = a.kind;
+        const prev = blocks[id - 1];
+        if (b.kind === 'single' && (k === 'warmup' || k === 'cooldown')) b.section = k;
+        else if (b.kind === 'single' && startsWarm && firstRepeat > id && peak(a) < 1) b.section = 'warmup';
+        else if (b.kind === 'single' && (k === 'free' || (k !== 'max' && peak(a) <= EASY_FRAC))) b.section = 'easy';
+        else b.section = 'set';
         if (b.section === 'set') b.setN = ++setN;
         b.title = b.section === 'warmup' ? 'Warm up' : b.section === 'cooldown' ? 'Cool down' :
+            b.section === 'easy' ? (k === 'free' ? 'Free ride' : prev && prev.section === 'set' ? 'Recovery' : 'Steady') :
             b.kind === 'single' ? `Set ${b.setN}` : `Set ${b.setN}: ${b.reps}×`;
         for (let i = b.first; i <= b.last; i++) atoms[i].blockId = id;
     }
     for (const a of atoms) a.label = atomLabel(a);
 
-    // the description's sections onto the blocks; unmatched ones stay in the description only
-    for (const s of sectionNotes(w.description)) {
-        const hits = s.key === 'set' ? blocks.filter(b => b.setN === s.n) : blocks.filter(b => b.section === s.key);
+    // the description's sections onto the blocks; unmatched ones stay in the description only. An unnumbered main
+    // set ("MS:") is every set, unless the coach numbered sets too ("Main Set: …", "Main set 2: …"): then set 1.
+    const sections = sectionNotes(w.description);
+    const numbered = sections.some(s => s.key === 'set' && s.n != null);
+    for (const s of sections) {
+        const hits = s.key !== 'set' ? blocks.filter(b => b.section === s.key) :
+            s.n != null || numbered ? blocks.filter(b => b.setN === (s.n ?? 1)) : blocks.filter(b => b.section === 'set');
         for (const b of hits) b.sectionNote = b.sectionNote ? `${b.sectionNote}\n${s.text}` : s.text;
     }
 
@@ -323,7 +350,11 @@ export function buildPlan(workout) {
         if (text) notes.push({atS: num(a.timeoffset) ?? 0, text});
     }
     notes.sort((x, y) => x.atS - y.atS);
-    for (const n of notes) n.atom = atomAt(atoms, n.atS);
+    for (const n of notes) {
+        n.atom = atomAt(atoms, n.atS);
+        // shown until its step ends (a repeat: the whole set) or the next note, whichever comes first
+        n.untilS = n.atom >= 0 ? blocks[atoms[n.atom].blockId].endS : totalS;
+    }
 
     return {
         name: decodeXml(w.name).trim() || 'Workout',
@@ -364,7 +395,8 @@ export function fracAt(atom, into) {
 
 /*
  * Where the workout is at t seconds: {done, atom, block, next, intoS, leftS, blockLeftS, frac, note, noteAtS,
- * nextNote}. The coach's note is shown from its time until the next note (it vanishes on the Garmin).
+ * nextNote}. The coach's note is shown from its time until the next note or the end of its step (a repeat: its set),
+ * so it stays up longer than on the Garmin but never runs into steps it isn't about.
  */
 export function positionAt(plan, t) {
     const {atoms, blocks, notes, totalS} = plan;
@@ -378,6 +410,7 @@ export function positionAt(plan, t) {
         if (n.atS <= t) note = n;
         else break;
     }
+    if (note && t >= note.untilS) note = null;
     const nextNote = notes.find(n => n.atS > t) || null;
     return {
         done,

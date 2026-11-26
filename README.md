@@ -8,17 +8,29 @@ workout; this shows it on screen, with more than the bike computer can. A [Sauce
   which Zwift's workout files spell out step by step), the set and the time left in it, the time left overall.
 - **What to ride:** the target in watts from your FTP (ramps show where they are now), the step's average power and
   the last step's, the cadence target next to your cadence (red when 5 rpm off).
-- **The coach's notes:** a step's note shows at its time and stays until the next one; the description's paragraph
-  for the section you're in ("Warm Up:", "Main Set:", "Main set 2:", "Cool Down:") shows under it; Notes shows the
-  whole description.
+- **The coach's notes:** a step's note shows at its time and stays for that step (a repeat: its whole set) or until
+  the next note; Notes shows the whole description.
+- **The steps rule.** Every number (sets, repeats, times, targets, cadence) comes from the workout's steps, which are
+  what your Garmin runs. Descriptions are often copied from an older workout and not updated, so they can disagree
+  ("8 times" over a set of 9). The description's paragraph for the section you're in ("WU:", "MS:", "Main set 2:",
+  "CD:") can be shown under the step (settings: Description under the step), off by default.
 - A graph 2 minutes back and ahead, and what's next.
 - Big buttons: Start / Pause, Back, Skip, −5 s / +5 s (to line up with your bike computer), Notes.
 - Auto pause when you stop; closing and reopening the window carries on where it was.
 
-The workouts come from Zwift through Sauce: TrainingPeaks puts them in Zwift under Custom › TrainingPeaks. Today's
-loads by itself; pick another from the list, or open a `.zwo` file. No TrainingPeaks or Zwift login in this mod.
+**Getting the workout.** Zwift shows TrainingPeaks workouts under Custom › TrainingPeaks but keeps them inside the
+game, where Sauce can't read them. So:
+
+1. Once: press **Folder…** and pick a folder for workouts (e.g. a `Workouts` folder in Downloads). The mod remembers it.
+2. Just before the ride: in TrainingPeaks, open the workout and download it as a **.zwo** into that folder. Any name
+   works. The plan can change, so download on the day rather than a week ahead.
+3. The window loads the newest file saved today by itself, even if it's already open (it looks every 15 s until you
+   start). Older files are in the list; **Open .zwo** opens any file.
+
+After a restart the window may ask for the folder again: press **Reload** and allow it. No TrainingPeaks or Zwift
+login in this mod.
 
 Settings (the gear; right-click the window to show the title bar): FTP (empty = your Zwift FTP), auto pause, graph,
-section notes, text size.
+description under the step, text size.
 
 Install for testing: `npm run dev-link` (a junction into SauceMods), restart Sauce, enable it in Settings › Mods.

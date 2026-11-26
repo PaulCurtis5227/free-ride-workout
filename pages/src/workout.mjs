@@ -6,7 +6,7 @@
  * The workout window: today's workout from the coach (TrainingPeaks -> Zwift -> Sauce), ridden on any route while the
  * Garmin runs the same workout. It shows what the Garmin shows and more: time left in the step, where you are in
  * a repeat ("Interval 3 of 5 · part 2 of 3"), the target from FTP, the step's average power, the cadence target,
- * the coach's notes (kept until the next one; they vanish on the Garmin), the section's note from the description,
+ * the coach's notes (kept for their whole step; they vanish on the Garmin), the section's paragraph from the description (off by default: often stale),
  * a graph 2 min back and ahead, and what's next. Big buttons only (no keyboard mid-ride).
  *
  * The session (workout, clock, averages) is kept in localStorage, so a window reopen carries on where it was.
@@ -18,6 +18,7 @@ import {WorkoutClock, StepPower, skipTarget, backTarget} from './clock.mjs';
 import {drawGraph, SPAN_S} from './graph.mjs';
 import {loadWorkoutList, todays, workoutLabel} from './workout-list.mjs';
 import {walkWorkouts} from './workout-walk.mjs';
+import {openFolder, chooseFolder, folderSupported, newestToday, FOLDER_POLL_MS} from './workout-folder.mjs';
 
 export const CHANNEL = 'free-ride-workout/v1';
 const SESSION_KEY = 'free-ride-workout-session-v1';
@@ -27,7 +28,7 @@ export const SETTING_DEFAULTS = {
     ftpW: '',            // empty = Zwift's FTP (Sauce's athlete data)
     autoPause: true,
     showGraph: true,
-    showSectionNotes: true,
+    showDescriptionNotes: false,   // the description is often stale (copied from an older workout): the steps rule
     textScale: 1,
 };
 
@@ -106,10 +107,16 @@ export async function main() {
 
     /* ----- the workout list ----- */
 
-    async function reloadList(autoPick) {
-        $('#info').textContent = 'Reading your workouts from Zwift through Sauce…';
+    /*
+     * The picker: the workout folder's .zwo files (TrainingPeaks downloads) first, then anything Zwift's web API
+     * gives Sauce (today: nothing from TrainingPeaks; kept in case Zwift changes that). ask = may ask the rider to
+     * OK the folder again (only from a button press).
+     */
+    async function reloadList(autoPick, ask = false) {
+        $('#info').textContent = 'Reading your workouts…';
+        const folder = await openFolder(ask);
         const got = await loadWorkoutList(Common.rpc);
-        Object.assign(list, got);
+        Object.assign(list, got, {folder, items: [...folder.items, ...got.items]});
         const sel = $('#workout');
         const opts = list.items.map((it, i) => {
             const o = document.createElement('option');
@@ -123,18 +130,49 @@ export async function main() {
         sel.replaceChildren(none, ...opts.reverse());
         const cur = session && list.items.findIndex(it => String(it.id) === String(session.key));
         if (cur >= 0) sel.value = String(cur);
-        const folders = (list.raw?.folders || []).length;
-        $('#info').textContent = list.items.length ?
-            `${list.items.length} workouts (TrainingPeaks folders: ${folders})${list.errors.length ? `; ${list.errors.join('; ')}` : ''}` :
-            `No coach workouts found (TrainingPeaks folders: ${folders})${list.errors.length ? `: ${list.errors.join('; ')}` : ''}. ` +
-            'Is Zwift linked to TrainingPeaks? Save raw data and send it to Claude.';
+        const zwiftN = got.items.length;
+        const fromZwift = zwiftN ? ` + ${zwiftN} from Zwift` : '';
+        $('#info').textContent =
+            folder.state === 'ok' ? `${folder.items.length} workout(s) in ${folder.folder}${fromZwift}.` +
+                (folder.items.length ? '' : ' Download the workout\'s .zwo from TrainingPeaks into that folder, then Reload.') :
+            folder.state === 'ask' ? `Press Reload to open your workout folder (${folder.folder})${fromZwift}.` :
+            folder.state === 'error' ? `Couldn't read your workout folder: ${folder.error}${fromZwift}.` :
+            folderSupported() ? `Pick your workout folder (Folder…) and download the workout's .zwo from TrainingPeaks into it${fromZwift}.` :
+            `This window can't open folders: use Open .zwo${fromZwift}.`;
+        list.folderSig = folderSig(folder);
         if (autoPick && !(session && clock.started)) {
-            const today = todays(list.items);
+            // the newest download of today; Zwift's own list by its dates (never a folder file by its name's date:
+            // downloaded days ahead, it may be stale)
+            const today = newestToday(folder.items) || todays(got.items);
             if (today && String(today.id) !== String(session?.key)) await pickItem(today);
         }
     }
 
+    const folderSig = f => (f.state === 'ok' ? f.items.map(i => i.key).join('|') : f.state);
+
+    /* Until the ride starts, look in the folder now and then: a workout downloaded after the window opened loads. */
+    let polling = false;
+    setInterval(async () => {
+        if (polling || (session && clock.started) || !list.folder || list.folder.state !== 'ok') return;
+        polling = true;
+        try {
+            const f = await openFolder(false);
+            if (f.state === 'ok' && folderSig(f) !== list.folderSig) await reloadList(true);
+        } finally {
+            polling = false;
+        }
+    }, FOLDER_POLL_MS);
+
     async function pickItem(item) {
+        if (item && item.source === 'folder') {
+            try {
+                useWorkout(parseZwo(item.text), {key: item.key, label: workoutLabel(item), source: 'folder'});
+                $('#info').textContent = '';
+            } catch (e) {
+                $('#info').textContent = `Couldn't read ${item.fileName}: ${(e && e.message) || e}`;
+            }
+            return;
+        }
         if (!item || item.id == null) {
             $('#info').textContent = 'This entry has no workout id. Save raw data and send it to Claude.';
             return;
@@ -193,7 +231,14 @@ export async function main() {
         persist();
         render();
     });
-    $('#reload').addEventListener('click', () => reloadList(false));
+    $('#reload').addEventListener('click', () => reloadList(!(session && clock.started), true));
+    $('#folder').addEventListener('click', async () => {
+        try {
+            if (await chooseFolder()) await reloadList(!(session && clock.started), true);
+        } catch (e) {
+            $('#info').textContent = `Couldn't open a folder here: ${(e && e.message) || e}. Use Open .zwo.`;
+        }
+    });
     $('#workout').addEventListener('change', e => {
         const item = list.items[Number(e.target.value)];
         if (item && !clock.running) pickItem(item);
@@ -326,7 +371,7 @@ export async function main() {
         $('#power').textContent = live.power != null && n - live.lastAt < 5000 ? `${Math.round(live.power)}` : '–';
         $('#note').textContent = pos.note ? pos.note.text : '';
         $('#note').hidden = !pos.note;
-        const sn = !pos.done && settings.showSectionNotes && pos.block && pos.block.sectionNote;
+        const sn = !pos.done && settings.showDescriptionNotes && pos.block && pos.block.sectionNote;
         $('#sectionNote').textContent = sn || '';
         $('#sectionNote').hidden = !sn;
         paintGraph(t);

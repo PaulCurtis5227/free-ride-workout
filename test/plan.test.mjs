@@ -56,15 +56,74 @@ test('a 3-part repeat arrives unrolled and is found again: interval 3 of 5, part
     assert.equal(positionAt(plan, plan.totalS - 1).atom.label, 'Cool down');
 });
 
-test('step notes show from their time and stay until the next one', () => {
+test('step notes show from their time until the next one or the end of their set', () => {
     const plan = buildPlan(parseZwo(THREE_PART));
     assert.deepEqual(plan.notes.map(n => [n.atS, n.text]), [[600, 'Seated, smooth'], [600 + 600 + 120 + 10, 'Spin it: 105 rpm']]);
     assert.equal(positionAt(plan, 599).note, null);
     assert.equal(positionAt(plan, 600).note.text, 'Seated, smooth');
     assert.equal(positionAt(plan, 1000).note.text, 'Seated, smooth');
     assert.equal(positionAt(plan, 1330).note.text, 'Spin it: 105 rpm');
-    assert.equal(positionAt(plan, 2300).note.text, 'Spin it: 105 rpm');
+    assert.equal(positionAt(plan, 2099).note.text, 'Spin it: 105 rpm');
+    assert.equal(positionAt(plan, 2100).note, null, 'not into the cool down');
     assert.equal(positionAt(plan, 1000).nextNote.text, 'Spin it: 105 rpm');
+});
+
+// The shape of a current TrainingPeaks export (2026-11): WU / MS / CD sections with "-----" rules, warm-up openers
+// as plain steps with cadence and a note each, IntervalsT sets, easy steps between them.
+const TABATA = `<workout_file>
+	<author>Coach (via TrainingPeaks)</author>
+	<name>VO2 micro intervals</name>
+	<description>WU:
+15-20 minutes warm up, progressing to Zone 2 with fast pedals
+-----
+MS:
+20 seconds hard and 10 seconds easy, 8 times per set.
+-----
+CD:
+Cool down 5-15 minutes</description>
+	<sportType>bike</sportType>
+	<tags/>
+	<workout>
+		<Warmup Duration="300" PowerHigh="0.55" PowerLow="0.35">
+			<textevent timeoffset="0" message="Easy spinning"/>
+		</Warmup>
+		<SteadyState Duration="60" Power="0.95" Cadence="100">
+			<textevent timeoffset="0" message="Fast pedal to open up"/>
+		</SteadyState>
+		<SteadyState Duration="720" Power="0.65">
+		</SteadyState>
+		<IntervalsT Repeat="9" OnDuration="20" OnPower="1.3" OffDuration="10" OffPower="0.35">
+		</IntervalsT>
+		<SteadyState Duration="480" Power="0.5">
+		</SteadyState>
+		<IntervalsT Repeat="9" OnDuration="20" OnPower="1.3" OffDuration="10" OffPower="0.35">
+		</IntervalsT>
+		<SteadyState Duration="480" Power="0.5">
+		</SteadyState>
+		<SteadyState Duration="330" Power="0.65">
+		</SteadyState>
+		<Cooldown Duration="600" PowerHigh="0.35" PowerLow="0.55">
+		</Cooldown>
+	</workout>
+</workout_file>`;
+
+test('a TrainingPeaks export: openers are warm up, sets numbered, easy steps not sets, notes end with their step', () => {
+    const plan = buildPlan(parseZwo(TABATA));
+    assert.deepEqual(plan.blocks.map(b => b.title),
+        ['Warm up', 'Warm up', 'Warm up', 'Set 1: 9×', 'Recovery', 'Set 2: 9×', 'Recovery', 'Steady', 'Cool down']);
+    const wu = '15-20 minutes warm up, progressing to Zone 2 with fast pedals';
+    const ms = '20 seconds hard and 10 seconds easy, 8 times per set.';
+    assert.deepEqual(plan.blocks.map(b => b.sectionNote ?? null), [wu, wu, wu, ms, null, ms, null, null, 'Cool down 5-15 minutes']);
+    const opener = positionAt(plan, 330);
+    assert.equal(opener.note.text, 'Fast pedal to open up');
+    assert.equal(cadenceText(opener.atom.cadence), '100 rpm');
+    assert.equal(positionAt(plan, 360).note, null, 'the opener note ends with the opener');
+    assert.equal(positionAt(plan, 1080 + 65).atom.label, 'Interval 3 of 9 · on');
+});
+
+test('sections: an unnumbered main set is every set; with numbered ones it is set 1', () => {
+    assert.deepEqual(sectionNotes('WU: easy\n---\nMS: hard\nCD: spin').map(s => [s.key, s.n, s.text]),
+        [['warmup', null, 'easy'], ['set', null, 'hard'], ['cooldown', null, 'spin']]);
 });
 
 test('the description\'s sections land on their sets; entities decoded', () => {
