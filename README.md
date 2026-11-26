@@ -22,7 +22,7 @@ workout; this shows it on screen, with more than the bike computer can. A [Sauce
 game, where Sauce can't read them. So:
 
 1. Once: in settings (right-click the name line at the top, then the gear), **Workout folder: Choose…** and pick a
-   folder for workouts (e.g. a `Workouts` folder in Downloads). The mod remembers it.
+   folder for workouts (a folder inside Downloads, e.g. `Downloads\Workouts`: Downloads itself can't be opened by a page). The mod remembers it.
 2. Just before the ride: in TrainingPeaks, open the workout and download it as a **.zwo** into that folder. Any name
    works. The plan can change, so download on the day rather than a week ahead.
 3. The window loads the newest file saved today by itself, even if it's already open (it looks every 15 s until you

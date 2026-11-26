@@ -93,16 +93,35 @@ async function idbDo(mode, fn) {
 
 export const folderSupported = () => typeof globalThis.showDirectoryPicker === 'function' && typeof indexedDB !== 'undefined';
 
-/* Ask the rider for the folder (from a button press) and remember it. Returns the handle, or null if cancelled. */
-export async function chooseFolder() {
+/* A step that may never answer inside Sauce (Electron): fails after ms with what it was doing. */
+export function withTimeout(promise, ms, what) {
+    let timer;
+    return Promise.race([promise, new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`${what}: no answer after ${Math.round(ms / 1000)} s`)), ms);
+    })]).finally(() => clearTimeout(timer));
+}
+
+/*
+ * Ask the rider for the folder (from a button press) and remember it. Returns the handle, or null if the picker came
+ * back with nothing (cancelled, or a folder Chromium refuses, like Downloads itself). step(text): each step as it goes,
+ * for the settings window to show (0.2.3: in Sauce, picking a folder showed nothing at all, so where it stopped is
+ * unknown).
+ */
+export async function chooseFolder(step = () => {}) {
     let handle;
+    step('picker open…');
     try {
         handle = await globalThis.showDirectoryPicker({id: 'free-ride-workout', mode: 'read', startIn: 'downloads'});
     } catch (e) {
-        if (e && e.name === 'AbortError') return null;
+        if (e && e.name === 'AbortError') {
+            step('the picker came back with no folder (cancelled, or a folder that can\'t be opened, like Downloads itself)');
+            return null;
+        }
         throw e;
     }
-    await idbDo('readwrite', s => s.put(handle, KEY));
+    step(`picked "${handle && handle.name}"; saving…`);
+    await withTimeout(idbDo('readwrite', s => s.put(handle, KEY)), 5000, 'saving the folder');
+    step(`saved "${handle.name}"; reading it…`);
     return handle;
 }
 
@@ -124,8 +143,8 @@ export async function openFolder(ask) {
     }
     if (!handle) return {state: 'none', items: []};
     try {
-        let perm = await handle.queryPermission({mode: 'read'});
-        if (perm !== 'granted' && ask) perm = await handle.requestPermission({mode: 'read'});
+        let perm = await withTimeout(handle.queryPermission({mode: 'read'}), 5000, 'checking the folder permission');
+        if (perm !== 'granted' && ask) perm = await withTimeout(handle.requestPermission({mode: 'read'}), 60000, 'asking for the folder permission');
         if (perm !== 'granted') return {state: 'ask', folder: handle.name, items: []};
         const files = [];
         for await (const entry of handle.values()) {

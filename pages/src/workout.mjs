@@ -18,7 +18,7 @@ import {WorkoutClock, StepPower, skipTarget, backTarget} from './clock.mjs';
 import {drawGraph, SPAN_S} from './graph.mjs';
 import {loadWorkoutList, todays, workoutLabel} from './workout-list.mjs';
 import {walkWorkouts} from './workout-walk.mjs';
-import {openFolder, chooseFolder, folderSupported, newestToday, FOLDER_POLL_MS} from './workout-folder.mjs';
+import {openFolder, chooseFolder, folderSupported, newestToday, withTimeout, FOLDER_POLL_MS} from './workout-folder.mjs';
 
 /* the settings window says the workout folder changed: a setting, so the main window's 'set' event hears it */
 export const FOLDER_CHANGED_KEY = 'folderChangedAt';
@@ -249,11 +249,21 @@ export async function main() {
     // a real button opens the hidden file input (0.2.1: a label drawn as a button showed as plain text in Sauce)
     $('#openZwo').addEventListener('click', () => $('#zwo').click());
     $('#zwo').addEventListener('change', async e => {
+        // says what happened either way (0.2.3: picking the workout already shown looked like nothing happened)
         const file = e.target.files && e.target.files[0];
-        if (!file || clock.running) return;
-        const workout = parseZwo(await file.text());
-        useWorkout(workout, {key: `file:${file.name}`, label: file.name, source: 'file'});
         e.target.value = '';
+        if (!file) return;
+        if (clock.running) {
+            $('#info').textContent = 'Pause first: a workout is running.';
+            return;
+        }
+        try {
+            const workout = parseZwo(await file.text());
+            useWorkout(workout, {key: `file:${file.name}`, label: file.name, source: 'file'});
+            $('#info').textContent = `Loaded ${plan ? plan.name : file.name} from ${file.name}.`;
+        } catch (err) {
+            $('#info').textContent = `Couldn't read ${file.name}: ${(err && err.message) || err}`;
+        }
     });
     $('#walkLog').addEventListener('click', async () => {
         const btn = $('#walkLog');
@@ -433,23 +443,50 @@ export async function settingsMain() {
     await Common.initSettingsForm('#configForm')();
     // the workout folder: picked once (the window's Folder… button until 0.2.2)
     const name = document.querySelector('#folderName');
+    // what the folder holds, or the step it stopped at (0.2.3: in Sauce a pick showed nothing at all)
     const showFolder = async () => {
         if (!folderSupported()) {
             name.textContent = "this window can't open folders: use Open .zwo";
             return;
         }
-        const f = await openFolder(false);
-        name.textContent = f.folder || 'none yet';
+        let f;
+        try {
+            f = await withTimeout(openFolder(false), 10000, 'reading the folder');
+        } catch (e) {
+            name.textContent = `couldn't read the folder: ${(e && e.message) || e}`;
+            return;
+        }
+        const today = f.state === 'ok' ? newestToday(f.items) : null;
+        name.textContent =
+            f.state === 'none' ? 'none yet' :
+            f.state === 'ask' ? `${f.folder} (the workout window asks for it: press Reload there)` :
+            f.state === 'error' ? `${f.folder || 'the folder'}: ${f.error}` :
+            `${f.folder}: ${f.items.length} .zwo file(s)${today ? `, today's: ${today.name}` : ', none saved today'}`;
     };
+    // One picker at a time: a second press while one is open fails "File picker already active". Downloads itself is
+    // refused by Chromium: a folder inside it is fine.
+    let picking = false;
+    const OPEN_NOTE = "the folder picker is still open: finish or cancel it first";
     document.querySelector('#chooseFolder').addEventListener('click', async ev => {
         ev.preventDefault();
+        if (picking) {
+            name.textContent = OPEN_NOTE;
+            return;
+        }
+        picking = true;
         try {
-            if (await chooseFolder()) {
+            const got = await chooseFolder(text => { name.textContent = text; });
+            if (got) {
                 Common.settingsStore.set(FOLDER_CHANGED_KEY, Date.now());
                 await showFolder();
             }
         } catch (e) {
-            name.textContent = `couldn't open a folder: ${(e && e.message) || e}`;
+            const msg = (e && e.message) || String(e);
+            name.textContent = /already active/i.test(msg) ? OPEN_NOTE :
+                /system files|not allowed|security/i.test(msg) ? "that folder can't be opened (Downloads itself can't): pick or make a folder inside it" :
+                `couldn't open a folder: ${msg}`;
+        } finally {
+            picking = false;
         }
     });
     await showFolder();
