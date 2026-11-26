@@ -3,7 +3,7 @@
     "id": "free-ride-workout",
     "name": "Free Ride Workout",
     "description": "Ride your workout as a free ride: any route, your own gears, no erg, with your bike computer running it too. On screen: time left in the step, interval 3 of 5 and its part, the target from your FTP, the step's average power, the cadence target and the coach's notes, which stay up until the next one. Reads the workouts TrainingPeaks puts in Zwift (Custom > TrainingPeaks) through Sauce, or a .zwo file.",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "author": "PaulCurtis5227",
     "web_root": "pages",
     "windows": [

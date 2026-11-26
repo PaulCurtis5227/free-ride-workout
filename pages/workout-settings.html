@@ -38,6 +38,14 @@
                     <key>FTP (W):</key>
                     <input type="number" name="ftpW" min="50" max="600" step="1" placeholder="Zwift's"/>
                 </label>
+                <label title="A .zwo gives each target as a percent of FTP. Watts = that percent of the FTP above. Both: watts big, the percent small. With no FTP known, percent.">
+                    <key>Targets in:</key>
+                    <select name="targetUnits">
+                        <option value="watts">Watts</option>
+                        <option value="pct">% of FTP</option>
+                        <option value="both" selected>Both</option>
+                    </select>
+                </label>
                 <label title="Stopped (under 1 km/h for 2 s) pauses the workout; riding on resumes it, like the Garmin's auto pause">
                     <key>Auto pause:</key>
                     <input type="checkbox" name="autoPause" checked/>
@@ -50,10 +58,24 @@
                     <key>Description under the step:</key>
                     <input type="checkbox" name="showDescriptionNotes"/>
                 </label>
-                <label>
+                <label title="Text size of the window">
                     <key>Text size:</key>
-                    <input type="range" name="textScale" min="0.6" max="2" step="0.05" value="1"/>
-                    <span id="textScaleOut"></span>
+                    <input type="number" name="textScale" min="50" max="300" step="10" value="100" style="--size: 4.5"/>%
+                </label>
+                <label>
+                    <key>Theme override:</key>
+                    <select is="sauce-theme" override></select>
+                </label>
+                <label title="Mostly useful for streamers using OBS window and browser sources">
+                    <key>Solid background:</key>
+                    <input type="checkbox" name="solidBackground"/>
+                </label>
+                <label>
+                    <key>Background color:</key>
+                    <input type="color" name="backgroundColor" data-depends-on="solidBackground" value="#00ff00"/>
+                    <input type="text" name="backgroundColor" data-depends-on="solidBackground" size="7"/>
+                    <input type="number" title="Opacity" name="backgroundAlpha" data-depends-on="solidBackground"
+                           style="--size: 4.5" min="0" max="100" value="100"/>%
                 </label>
             </form>
         </div>

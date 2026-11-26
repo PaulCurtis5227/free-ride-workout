@@ -13,7 +13,7 @@
  * Publishes a small data object on BroadcastChannel CHANNEL for other windows (the DS Grid, later).
  */
 import * as Common from '/pages/src/common.mjs';
-import {buildPlan, parseZwo, positionAt, targetText, cadenceText, atomLine, fmtTime, watts} from './plan.mjs';
+import {buildPlan, parseZwo, positionAt, targetShown, cadenceText, atomLine, fmtTime, watts} from './plan.mjs';
 import {WorkoutClock, StepPower, skipTarget, backTarget} from './clock.mjs';
 import {drawGraph, SPAN_S} from './graph.mjs';
 import {loadWorkoutList, todays, workoutLabel} from './workout-list.mjs';
@@ -29,8 +29,29 @@ export const SETTING_DEFAULTS = {
     autoPause: true,
     showGraph: true,
     showDescriptionNotes: false,   // the description is often stale (copied from an older workout): the steps rule
-    textScale: 1,
+    targetUnits: 'both', // targets in 'watts', 'pct' (of FTP: what the .zwo holds) or 'both' (watts big, percent small)
+    // the look, as the Director Sportif's: see-through like Sauce's grid (mouse over shows the window), or a solid color
+    themeOverride: 'transparent-dark',
+    solidBackground: false,
+    backgroundColor: '#00ff00',
+    textScale: 100,      // percent (0.1.x kept a factor: 1 = 100%)
 };
+
+/* Text size in percent; a 0.1.x factor (0.6–2) read as one. */
+export const textPercent = v => {
+    const n = Number(v);
+    if (!Number.isFinite(n) || n <= 0) return 100;
+    return n <= 3 ? Math.round(n * 100) : n;
+};
+
+/* Fill in missing settings one key at a time (never setDefault: it writes only into an empty store). */
+function applyDefaults() {
+    for (const [k, v] of Object.entries(SETTING_DEFAULTS)) Common.settingsStore.get(k, v);
+    const s = Common.settingsStore.get();
+    if (Number(s.textScale) > 0 && Number(s.textScale) <= 3) Common.settingsStore.set('textScale', textPercent(s.textScale));
+    // Sauce read the theme before the default above was written
+    if (s.themeOverride) document.documentElement.dataset.theme = s.themeOverride;
+}
 
 const $ = sel => document.querySelector(sel);
 
@@ -63,7 +84,7 @@ const stamp = () => new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19);
 
 export async function main() {
     Common.initInteractionListeners();
-    for (const [k, v] of Object.entries(SETTING_DEFAULTS)) Common.settingsStore.get(k, v);
+    applyDefaults();
     let settings = Common.settingsStore.get();
 
     const live = {power: null, cadence: null, speed: null, zwiftFtp: null, lastAt: 0};
@@ -82,7 +103,8 @@ export async function main() {
     };
 
     function applyLook() {
-        document.documentElement.style.setProperty('--workout-scale', String(Number(settings.textScale) || 1));
+        Common.setBackground(settings);
+        document.documentElement.style.setProperty('--workout-scale', String(textPercent(settings.textScale) / 100));
         $('#graph').hidden = !settings.showGraph;
     }
 
@@ -350,11 +372,9 @@ export async function main() {
             const b = pos.block;
             $('#section').textContent = b.kind === 'single' ? b.title :
                 `${b.title} ${b.parts > 2 ? `(${b.parts} parts)` : ''} · ${fmtTime(pos.blockLeftS)} left in the set`;
-            const tw = watts(pos.frac, f);
-            const tt = targetText(a, f);
-            $('#target').textContent = a.fromFrac != null && a.toFrac !== a.fromFrac && tw != null ? `${tw} W` : tt;
-            $('#targetSub').textContent = a.fromFrac != null && a.toFrac !== a.fromFrac ? tt :
-                pos.frac != null ? `${Math.round(pos.frac * 100)}% FTP` : '';
+            const shown = targetShown(a, pos.frac, f, settings.targetUnits);
+            $('#target').textContent = shown.main;
+            $('#targetSub').textContent = shown.sub;
             const avg = stepPower.avg(a.i);
             $('#avg').textContent = avg != null ? `${avg}` : '–';
             const prev = a.i > 0 ? stepPower.avg(a.i - 1) : null;
@@ -366,7 +386,7 @@ export async function main() {
             $('#cadNow').textContent = live.cadence != null ? `you ${live.cadence}` : '';
             $('#cadBox').classList.toggle('off', !!off && clock.running);
             const nx = pos.next;
-            $('#next').textContent = nx ? `Next: ${nx.label} · ${atomLine(nx, f)}` : 'Next: the end';
+            $('#next').textContent = nx ? `Next: ${nx.label} · ${atomLine(nx, f, settings.targetUnits)}` : 'Next: the end';
         }
         $('#power').textContent = live.power != null && n - live.lastAt < 5000 ? `${Math.round(live.power)}` : '–';
         $('#note').textContent = pos.note ? pos.note.text : '';
@@ -404,11 +424,6 @@ export async function main() {
 
 export async function settingsMain() {
     Common.initInteractionListeners();
-    for (const [k, v] of Object.entries(SETTING_DEFAULTS)) Common.settingsStore.get(k, v);
+    applyDefaults();
     await Common.initSettingsForm('#configForm')();
-    const scale = document.querySelector('input[name="textScale"]');
-    const out = document.querySelector('#textScaleOut');
-    const show = () => { out.textContent = `${Math.round(Number(scale.value) * 100)}%`; };
-    scale.addEventListener('input', show);
-    show();
 }

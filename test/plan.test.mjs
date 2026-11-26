@@ -5,7 +5,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseZwo, buildPlan, positionAt, findRepeats, sectionNotes, decodeXml, targetText, cadenceText, fmtTime,
+import {parseZwo, buildPlan, positionAt, findRepeats, sectionNotes, decodeXml, targetText, targetShown, cadenceText, fmtTime,
         atomLine} from '../pages/src/plan.mjs';
 import {targetShapes, zoneColor} from '../pages/src/graph.mjs';
 
@@ -170,6 +170,27 @@ Main set 2: 30 min tempo.</description><workout>
     assert.equal(targetText(cool, 240), '156 → 108 W');
     assert.equal(targetText(p.atom, 240), '720 W');
     assert.equal(targetText(p.atom, null), '300%');
+});
+
+test('targets in watts, percent of FTP or both; no FTP = percent', () => {
+    const steady = {kind: 'steady', fromFrac: 0.95, toFrac: 0.95};
+    const ramp = {kind: 'warmup', fromFrac: 0.35, toFrac: 0.55};
+    assert.equal(targetText(steady, 240, 'watts'), '228 W');
+    assert.equal(targetText(steady, 240, 'pct'), '95%');
+    assert.equal(targetText(steady, 240, 'both'), '228 W (95%)');
+    assert.equal(targetText(ramp, 240, 'pct'), '35% → 55%');
+    assert.equal(targetText(ramp, 240, 'both'), '84 → 132 W (35% → 55%)');
+    assert.equal(targetText(steady, null, 'both'), '95%', 'no FTP');
+    assert.equal(targetText(steady, 240, 'junk'), '228 W', 'unknown units: watts');
+    assert.equal(targetText({kind: 'free'}, 240, 'pct'), 'free ride');
+    assert.deepEqual(targetShown(steady, 0.95, 240, 'watts'), {main: '228 W', sub: ''});
+    assert.deepEqual(targetShown(steady, 0.95, 240, 'pct'), {main: '95%', sub: ''});
+    assert.deepEqual(targetShown(steady, 0.95, 240, 'both'), {main: '228 W', sub: '95% FTP'});
+    assert.deepEqual(targetShown(ramp, 0.45, 240, 'watts'), {main: '108 W', sub: '84 → 132 W'});
+    assert.deepEqual(targetShown(ramp, 0.45, 240, 'pct'), {main: '45%', sub: '35% → 55%'});
+    assert.deepEqual(targetShown(ramp, 0.45, 240, 'both'), {main: '108 W', sub: '84 → 132 W · 45%'});
+    assert.deepEqual(targetShown(ramp, 0.45, null, 'watts'), {main: '45%', sub: '35% → 55%'});
+    assert.equal(atomLine({durS: 60, ...steady, cadence: null}, 240, 'both'), '1:00 · 228 W (95%)');
 });
 
 test("Sauce's parsed shape (rpc.getWorkout) reads the same as a .zwo", () => {

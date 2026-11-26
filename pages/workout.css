@@ -4,14 +4,34 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-/* Sauce sizes text by window width (html font-size 7vw); this window has a fixed size × the Text size setting. */
-html.workout {
-    font-size: calc(var(--workout-scale, 1) * 14px);
+/*
+ * The look is the Director Sportif's (its meters.css): Sauce's theme, see-through by default (transparent-dark: the
+ * window shows on mouse over, Sauce themes.scss), or a solid color of your own (Common.setBackground). No panel of
+ * our own under it.
+ */
+html.solid-background {
+    background: var(--background-color);
 }
 
-html.workout body {
-    background: rgb(18 20 24 / 0.94);
-    color: #eee;
+html.solid-background body {
+    background: transparent !important;
+}
+
+/* mouse over: the window's edge, so you can find its top to drag it or right-click it (Sauce draws none on a solid background) */
+html.electron-mode.solid-background:hover body {
+    outline: 1.5px solid rgb(160 160 160 / 0.9);
+    outline-offset: -1.5px;
+}
+
+/* see-through: a shadow keeps the text readable over the game, like Sauce's grid and the DS */
+html[data-theme="transparent-dark"] #app {
+    text-shadow: 0 0 2px #000, 0 0 4px #000a;
+}
+
+/* Sauce sizes text by window width (html font-size 7vw); this window has a fixed size × the Text size setting
+   (4.2 mm: the Director Sportif's). */
+html.workout {
+    font-size: calc(var(--workout-scale, 1) * 4.2mm);
 }
 
 #app {
@@ -47,19 +67,18 @@ html.running #info {
     min-width: 0;
 }
 
+/* Plain buttons, as in the DS (Sauce styles buttons only in its dialogs); only their size here. The file picker
+   is a label drawn as a button. */
 button, .file-button {
-    font: inherit;
     font-size: 0.9rem;
-    padding: 0.35em 0.8em;
-    border-radius: 0.4em;
-    border: 1px solid rgb(255 255 255 / 0.25);
-    background: rgb(255 255 255 / 0.1);
-    color: inherit;
+    padding: 0.25em 0.7em;
     cursor: pointer;
 }
 
-button:hover, .file-button:hover {
-    background: rgb(255 255 255 / 0.2);
+.file-button {
+    appearance: button;
+    display: inline-block;
+    text-shadow: none;
 }
 
 .file-button input {
@@ -125,9 +144,16 @@ button:hover, .file-button:hover {
     min-width: 0;
     display: flex;
     flex-direction: column;
-    background: rgb(255 255 255 / 0.06);
-    border-radius: 0.4rem;
+    background: #0003;
+    border-radius: 0.3em;
     padding: 0.2rem 0.4rem;
+}
+
+/* a see-through or solid background is the window's own: no shaded boxes on top of it (the DS's tiles) */
+html.solid-background .num,
+html[data-theme="transparent-dark"] .num,
+html[data-theme="transparent-light"] .num {
+    background: none;
 }
 
 .num key {
@@ -219,13 +245,16 @@ button:hover, .file-button:hover {
     font-size: 0.95rem;
 }
 
+/* Start / Pause: a solid color, like the DS's Record button when on */
 .controls button.primary {
     flex: 1.6 1 0;
-    background: rgb(89 191 89 / 0.35);
+    background: #2a9d4a;
+    color: #fff;
 }
 
 html.running .controls button.primary {
-    background: rgb(255 204 63 / 0.3);
+    background: #f9c74f;
+    color: #222;
 }
 
 html.auto-paused .head .left {

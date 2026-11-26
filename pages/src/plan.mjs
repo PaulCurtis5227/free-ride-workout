@@ -428,19 +428,47 @@ export function positionAt(plan, t) {
 
 export const watts = (f, ftpW) => (f != null && Number.isFinite(ftpW) && ftpW > 0 ? Math.round(f * ftpW) : null);
 
-/* "245 W" / "180 → 220 W" / "free ride" / "all out"; with no FTP, percent. */
-export function targetText(atom, ftpW) {
+/*
+ * How targets are shown (setting targetUnits): a .zwo gives power as a fraction of FTP, so watts need an FTP.
+ * 'watts' = "245 W", 'pct' = "95%", 'both' = "245 W (95%)". With no FTP known, watts fall back to percent.
+ */
+export const TARGET_UNITS = ['watts', 'pct', 'both'];
+const unitsOf = (units, ftpW) => {
+    const u = TARGET_UNITS.includes(units) ? units : 'watts';
+    return Number.isFinite(ftpW) && ftpW > 0 ? u : 'pct';
+};
+export const pctText = f => `${Math.round(f * 100)}%`;
+
+/* "245 W" / "180 → 220 W" / "95%" / "245 W (95%)" / "free ride" / "all out", by units. */
+export function targetText(atom, ftpW, units = 'watts') {
     if (!atom) return '';
     if (atom.kind === 'free') return 'free ride';
     if (atom.kind === 'max') return 'all out';
-    const one = f => {
-        const w = watts(f, ftpW);
-        return w != null ? `${w}` : `${Math.round(f * 100)}%`;
-    };
     if (atom.fromFrac == null) return '';
-    const unit = Number.isFinite(ftpW) && ftpW > 0 ? ' W' : '';
-    if (atom.toFrac != null && atom.toFrac !== atom.fromFrac) return `${one(atom.fromFrac)} → ${one(atom.toFrac)}${unit}`;
-    return `${one(atom.fromFrac)}${unit}`;
+    const u = unitsOf(units, ftpW);
+    const ramp = atom.toFrac != null && atom.toFrac !== atom.fromFrac;
+    const w = ramp ? `${watts(atom.fromFrac, ftpW)} → ${watts(atom.toFrac, ftpW)} W` : `${watts(atom.fromFrac, ftpW)} W`;
+    const p = ramp ? `${pctText(atom.fromFrac)} → ${pctText(atom.toFrac)}` : pctText(atom.fromFrac);
+    return u === 'pct' ? p : u === 'both' ? `${w} (${p})` : w;
+}
+
+/*
+ * The Target box: {main, sub}. A ramp shows where it is now big and the whole ramp small; a steady step its target
+ * big and, for 'both', the percent small (watts big: what the Garmin and the power number say).
+ */
+export function targetShown(atom, frac, ftpW, units = 'watts') {
+    if (!atom) return {main: '', sub: ''};
+    const u = unitsOf(units, ftpW);
+    const ramp = atom.fromFrac != null && atom.toFrac != null && atom.toFrac !== atom.fromFrac && frac != null;
+    if (!ramp) {
+        if (u !== 'both' || atom.fromFrac == null || atom.kind === 'free' || atom.kind === 'max') {
+            return {main: targetText(atom, ftpW, u), sub: ''};
+        }
+        return {main: targetText(atom, ftpW, 'watts'), sub: `${pctText(atom.fromFrac)} FTP`};
+    }
+    const now = u === 'pct' ? pctText(frac) : `${watts(frac, ftpW)} W`;
+    const sub = u === 'both' ? `${targetText(atom, ftpW, 'watts')} · ${pctText(frac)}` : targetText(atom, ftpW, u);
+    return {main: now, sub};
 }
 
 export const cadenceText = c => (!c ? '' : c.low === c.high ? `${c.low} rpm` : `${c.low}–${c.high} rpm`);
@@ -454,7 +482,7 @@ export function fmtTime(s) {
 }
 
 /* One line for an atom ("1:00 · 150 W · 85 rpm"), for "next" and the step list. */
-export function atomLine(atom, ftpW) {
+export function atomLine(atom, ftpW, units = 'watts') {
     if (!atom) return '';
-    return [fmtTime(atom.durS), targetText(atom, ftpW), cadenceText(atom.cadence)].filter(Boolean).join(' · ');
+    return [fmtTime(atom.durS), targetText(atom, ftpW, units), cadenceText(atom.cadence)].filter(Boolean).join(' · ');
 }
