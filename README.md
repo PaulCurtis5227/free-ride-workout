@@ -30,7 +30,7 @@ game, where Sauce can't read them. So:
 After a restart the window may ask for the folder again: press **Reload** and allow it. No TrainingPeaks or Zwift
 login in this mod.
 
-Settings (the gear; right-click the window to show the title bar): FTP (empty = your Zwift FTP), targets in watts, % of
+Settings (the gear in the title bar): FTP (empty = your Zwift profile's FTP, read through Sauce; Zwift needn't be running), targets in watts, % of
 FTP or both (a .zwo holds percent of FTP; watts come from the FTP), auto pause, graph, description under the step, and
 the look, as the Director Sportif's: text size, theme (see-through by default: mouse over shows the window) and a solid
 background for OBS.

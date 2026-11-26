@@ -265,6 +265,8 @@ export async function main() {
         const item = list.items[Number(e.target.value)];
         if (item && !clock.running) pickItem(item);
     });
+    // a real button opens the hidden file input (0.2.1: a label drawn as a button showed as plain text in Sauce)
+    $('#openZwo').addEventListener('click', () => $('#zwo').click());
     $('#zwo').addEventListener('change', async e => {
         const file = e.target.files && e.target.files[0];
         if (!file || clock.running) return;
@@ -293,6 +295,24 @@ export async function main() {
     });
 
     /* ----- live data ----- */
+
+    // Your Zwift FTP without riding (0.2.1; the user: "I am not seeing the target watts"): your profile from Sauce
+    // (rpc getAthlete('self'), fetched from Zwift if Sauce hasn't got it yet). Live data only flows while you ride, and
+    // with no FTP the targets fall back to percent. Asked again every 30 s until known.
+    const askFtp = async () => {
+        if (live.zwiftFtp) return;
+        try {
+            const a = await Common.rpc.getAthlete('self', {allowFetch: true});
+            if (a && a.ftp > 0 && !live.zwiftFtp) {
+                live.zwiftFtp = a.ftp;
+                render();
+            }
+        } catch (e) {
+            console.warn('FTP from your Zwift profile', e);
+        }
+    };
+    askFtp();
+    setInterval(askFtp, 30000);
 
     Common.subscribe('athlete/self', d => {
         const st = d && d.state;
@@ -374,7 +394,9 @@ export async function main() {
                 `${b.title} ${b.parts > 2 ? `(${b.parts} parts)` : ''} · ${fmtTime(pos.blockLeftS)} left in the set`;
             const shown = targetShown(a, pos.frac, f, settings.targetUnits);
             $('#target').textContent = shown.main;
-            $('#targetSub').textContent = shown.sub;
+            // watts asked for but no FTP known yet: say so rather than show percent without a word
+            const wantW = settings.targetUnits !== 'pct' && !(f > 0) && a.fromFrac != null && a.kind !== 'free' && a.kind !== 'max';
+            $('#targetSub').textContent = wantW ? 'no FTP: set it in settings' : shown.sub;
             const avg = stepPower.avg(a.i);
             $('#avg').textContent = avg != null ? `${avg}` : '–';
             const prev = a.i > 0 ? stepPower.avg(a.i - 1) : null;

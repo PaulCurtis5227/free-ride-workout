@@ -67,22 +67,11 @@ html.running #info {
     min-width: 0;
 }
 
-/* Plain buttons, as in the DS (Sauce styles buttons only in its dialogs); only their size here. The file picker
-   is a label drawn as a button. */
-button, .file-button {
+/* Plain buttons, as in the DS (Sauce styles buttons only in its dialogs); only their size here. */
+button {
     font-size: 0.9rem;
     padding: 0.25em 0.7em;
     cursor: pointer;
-}
-
-.file-button {
-    appearance: button;
-    display: inline-block;
-    text-shadow: none;
-}
-
-.file-button input {
-    display: none;
 }
 
 .info {

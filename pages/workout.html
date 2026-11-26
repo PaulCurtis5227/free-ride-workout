@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--
   Free Ride Workout — a Sauce for Zwift mod. Copyright (C) 2026 Paul Curtis. SPDX-License-Identifier: GPL-3.0-or-later
-  The coach's workout of the day on screen, next to the Garmin (settings: the gear; right-click the window to show it).
+  The coach's workout of the day on screen, next to the Garmin (settings: the gear in the title bar, always shown).
 -->
 <html tabindex="0" class="workout" data-settings-key="free-ride-workout-v1">
     <head>
@@ -23,7 +23,8 @@
         </script>
     </head>
     <body>
-        <div id="titlebar">
+        <!-- always shown (0.2.1, the user: "The title bar is missing"): Sauce hides it until a right-click otherwise -->
+        <div id="titlebar" class="always-visible">
             <header>
                 <div class="logo"><img src="/pages/images/icon128.png"/></div>
                 <div class="title">Free Ride Workout</div>
@@ -41,7 +42,8 @@
                 <select id="workout" title="The coach's workouts in Zwift (TrainingPeaks folder), newest first"></select>
                 <button id="reload" title="Read your workout folder again (and Zwift); picks today's workout">Reload</button>
                 <button id="folder" title="Pick the folder you download the coach's .zwo workouts into (once; the mod remembers it)">Folder…</button>
-                <label class="file-button" title="Open a .zwo workout file instead">Open .zwo<input id="zwo" type="file" accept=".zwo,.xml"/></label>
+                <button id="openZwo" title="Open a .zwo workout file instead">Open .zwo</button>
+                <input id="zwo" type="file" accept=".zwo,.xml" hidden/>
                 <button id="restart" title="Back to the start of the workout (only while paused)">Restart</button>
                 <button id="walkLog" title="Look in every Zwift workout folder and save every workout name to a log file (for Claude)">Workout log</button>
                 <button id="saveRaw" title="Save what Zwift sent (for Claude, when a workout reads wrong)">Save raw</button>
