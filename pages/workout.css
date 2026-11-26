@@ -62,11 +62,6 @@ html.running #info {
     display: none;
 }
 
-#picker select {
-    flex: 1 1 14rem;
-    min-width: 0;
-}
-
 /* Plain buttons, as in the DS (Sauce styles buttons only in its dialogs); only their size here. */
 button {
     font-size: 0.9rem;
@@ -81,6 +76,14 @@ button {
 
 .info:empty {
     display: none;
+}
+
+/* the name line: first in the window and free of controls, so there's text to right-click for the title bar */
+.row.top {
+    min-height: 1.6em;
+    align-items: center;
+    padding: 0.1em 0 0.15em;
+    cursor: context-menu;
 }
 
 .top .name {

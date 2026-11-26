@@ -47,7 +47,7 @@ test('a 3-part repeat arrives unrolled and is found again: interval 3 of 5, part
     assert.equal(pos.atom.rep, 3);
     assert.equal(pos.atom.reps, 5);
     assert.equal(pos.atom.part, 2);
-    assert.equal(pos.atom.label, 'Interval 3 of 5 · part 2 of 3');
+    assert.equal(pos.atom.label, '3/5 · part 2/3');
     assert.equal(pos.leftS, 30);
     assert.equal(pos.block.title, 'Set 1: 5×');
     assert.deepEqual(pos.atom.cadence, {low: 105, high: 105});
@@ -118,7 +118,7 @@ test('a TrainingPeaks export: openers are warm up, sets numbered, easy steps not
     assert.equal(opener.note.text, 'Fast pedal to open up');
     assert.equal(cadenceText(opener.atom.cadence), '100 rpm');
     assert.equal(positionAt(plan, 360).note, null, 'the opener note ends with the opener');
-    assert.equal(positionAt(plan, 1080 + 65).atom.label, 'Interval 3 of 9 · on');
+    assert.equal(positionAt(plan, 1080 + 65).atom.label, 'On 3/9');
 });
 
 test('sections: an unnumbered main set is every set; with numbered ones it is set 1', () => {
@@ -150,11 +150,11 @@ Main set 2: 30 min tempo.</description><workout>
     const plan = buildPlan(parseZwo(zwo));
     assert.equal(plan.totalS, 600 + 8 * 450 + 1800 + 300);
     const p = positionAt(plan, 600 + 2 * 450 + 5);
-    assert.equal(p.atom.label, 'Interval 3 of 8 · on');
+    assert.equal(p.atom.label, 'On 3/8');
     assert.deepEqual(p.atom.cadence, {low: 110, high: 110});
     assert.equal(p.leftS, 5);
     const r = positionAt(plan, 600 + 2 * 450 + 100);
-    assert.equal(r.atom.label, 'Interval 3 of 8 · recover');
+    assert.equal(r.atom.label, 'Recover 3/8');
     assert.deepEqual(r.atom.cadence, {low: 85, high: 85});
     assert.equal(r.block.kind, 'intervals');
     assert.equal(positionAt(plan, 600 + 2260 + 1).note.text, 'Last three');
@@ -212,8 +212,8 @@ test("Sauce's parsed shape (rpc.getWorkout) reads the same as a .zwo", () => {
     const plan = buildPlan(sauce);
     assert.equal(plan.description, "It's hard");
     const p = positionAt(plan, 300 + 90 + 70);
-    assert.equal(p.atom.label, 'Interval 2 of 3 · over');
-    assert.equal(positionAt(plan, 310).atom.label, 'Interval 1 of 3 · under');
+    assert.equal(p.atom.label, 'Over 2/3');
+    assert.equal(positionAt(plan, 310).atom.label, 'Under 1/3');
     assert.equal(cadenceText(positionAt(plan, 310).atom.cadence), '85–95 rpm');
     assert.equal(positionAt(plan, 300 + 90 + 66).note.text, 'Over: stand');
     assert.equal(positionAt(plan, 1100).atom.label, 'Free ride');

@@ -10,7 +10,7 @@
  *   - a 2-part repeat ("8× 10 s on / 440 s off") is one IntervalsT (Repeat, OnDuration/OnPower, OffDuration/OffPower);
  *   - a .zwo has no repeat of 3+ parts, so "x, y, z, repeat n times" arrives UNROLLED as n × 3 plain steps. The plan
  *     finds runs of 2–8 steps repeated 2+ times (same kind, length, power, cadence) and labels them
- *     "interval 3 of 5 · part 2 of 3", like an IntervalsT;
+ *     "3/5 · part 2/3", like an IntervalsT;
  *   - cadence targets are step attributes: Cadence (or CadenceLow / CadenceHigh); IntervalsT Cadence = the on part,
  *     CadenceResting = the off part;
  *   - notes for a step are <textevent timeoffset message/> inside it (offset from the step's start; for an IntervalsT
@@ -367,10 +367,13 @@ export function buildPlan(workout) {
 const KIND_NAMES = {warmup: 'Warm up', cooldown: 'Cool down', ramp: 'Ramp', steady: 'Steady', free: 'Free ride',
                     max: 'All out', on: 'On', off: 'Recover'};
 
+/* A repeat's step: "On 3/9", "Recover 3/9" (named parts), "3/5 · part 2/3" (0.2.2, the user: "The progress in the
+   sets of intervals should display 3/9"; was "Interval 3 of 9 · on"). */
 function atomLabel(a) {
     if (a.rep == null) return KIND_NAMES[a.kind] || 'Step';
-    const part = a.partName ? ` · ${a.partName}` : a.parts > 1 ? ` · part ${a.part} of ${a.parts}` : '';
-    return `Interval ${a.rep} of ${a.reps}${part}`;
+    const n = `${a.rep}/${a.reps}`;
+    if (a.partName) return `${a.partName[0].toUpperCase()}${a.partName.slice(1)} ${n}`;
+    return a.parts > 1 ? `${n} · part ${a.part}/${a.parts}` : n;
 }
 
 /* The atom index at time t (s from the start); the last atom past the end, -1 before the start. */

@@ -5,7 +5,7 @@
  *
  * The workout window: today's workout from the coach (TrainingPeaks -> Zwift -> Sauce), ridden on any route while the
  * Garmin runs the same workout. It shows what the Garmin shows and more: time left in the step, where you are in
- * a repeat ("Interval 3 of 5 · part 2 of 3"), the target from FTP, the step's average power, the cadence target,
+ * a repeat ("On 3/9", "3/5 · part 2/3"), the target from FTP, the step's average power, the cadence target,
  * the coach's notes (kept for their whole step; they vanish on the Garmin), the section's paragraph from the description (off by default: often stale),
  * a graph 2 min back and ahead, and what's next. Big buttons only (no keyboard mid-ride).
  *
@@ -19,6 +19,9 @@ import {drawGraph, SPAN_S} from './graph.mjs';
 import {loadWorkoutList, todays, workoutLabel} from './workout-list.mjs';
 import {walkWorkouts} from './workout-walk.mjs';
 import {openFolder, chooseFolder, folderSupported, newestToday, FOLDER_POLL_MS} from './workout-folder.mjs';
+
+/* the settings window says the workout folder changed: a setting, so the main window's 'set' event hears it */
+export const FOLDER_CHANGED_KEY = 'folderChangedAt';
 
 export const CHANNEL = 'free-ride-workout/v1';
 const SESSION_KEY = 'free-ride-workout-session-v1';
@@ -139,27 +142,16 @@ export async function main() {
         const folder = await openFolder(ask);
         const got = await loadWorkoutList(Common.rpc);
         Object.assign(list, got, {folder, items: [...folder.items, ...got.items]});
-        const sel = $('#workout');
-        const opts = list.items.map((it, i) => {
-            const o = document.createElement('option');
-            o.value = String(i);
-            o.textContent = workoutLabel(it);
-            return o;
-        });
-        const none = document.createElement('option');
-        none.value = '';
-        none.textContent = list.items.length ? 'Pick a workout…' : 'No workouts from the coach found';
-        sel.replaceChildren(none, ...opts.reverse());
-        const cur = session && list.items.findIndex(it => String(it.id) === String(session.key));
-        if (cur >= 0) sel.value = String(cur);
+        // no list to pick from (0.2.2, the user: "Do we need the No workouts found drop down"): the newest file saved
+        // today loads by itself, Open .zwo opens any other; the folder is picked in settings
         const zwiftN = got.items.length;
-        const fromZwift = zwiftN ? ` + ${zwiftN} from Zwift` : '';
+        const fromZwift = zwiftN ? ` (${zwiftN} from Zwift)` : '';
         $('#info').textContent =
-            folder.state === 'ok' ? `${folder.items.length} workout(s) in ${folder.folder}${fromZwift}.` +
-                (folder.items.length ? '' : ' Download the workout\'s .zwo from TrainingPeaks into that folder, then Reload.') :
+            folder.state === 'ok' ? (newestToday(folder.items) ? '' :
+                `Nothing saved in ${folder.folder} today: download the workout's .zwo from TrainingPeaks into it${fromZwift}.`) :
             folder.state === 'ask' ? `Press Reload to open your workout folder (${folder.folder})${fromZwift}.` :
             folder.state === 'error' ? `Couldn't read your workout folder: ${folder.error}${fromZwift}.` :
-            folderSupported() ? `Pick your workout folder (Folder…) and download the workout's .zwo from TrainingPeaks into it${fromZwift}.` :
+            folderSupported() ? `Pick your workout folder in settings (right-click the top line, then the gear), then download the workout's .zwo from TrainingPeaks into it${fromZwift}.` :
             `This window can't open folders: use Open .zwo${fromZwift}.`;
         list.folderSig = folderSig(folder);
         if (autoPick && !(session && clock.started)) {
@@ -254,17 +246,6 @@ export async function main() {
         render();
     });
     $('#reload').addEventListener('click', () => reloadList(!(session && clock.started), true));
-    $('#folder').addEventListener('click', async () => {
-        try {
-            if (await chooseFolder()) await reloadList(!(session && clock.started), true);
-        } catch (e) {
-            $('#info').textContent = `Couldn't open a folder here: ${(e && e.message) || e}. Use Open .zwo.`;
-        }
-    });
-    $('#workout').addEventListener('change', e => {
-        const item = list.items[Number(e.target.value)];
-        if (item && !clock.running) pickItem(item);
-    });
     // a real button opens the hidden file input (0.2.1: a label drawn as a button showed as plain text in Sauce)
     $('#openZwo').addEventListener('click', () => $('#zwo').click());
     $('#zwo').addEventListener('change', async e => {
@@ -337,8 +318,10 @@ export async function main() {
         }
     });
 
-    Common.settingsStore.addEventListener('set', () => {
+    Common.settingsStore.addEventListener('set', ev => {
         settings = Common.settingsStore.get();
+        // a new workout folder picked in the settings window
+        if (ev && ev.data && ev.data.key === FOLDER_CHANGED_KEY) reloadList(!(session && clock.started));
         applyLook();
         render();
     });
@@ -448,4 +431,26 @@ export async function settingsMain() {
     Common.initInteractionListeners();
     applyDefaults();
     await Common.initSettingsForm('#configForm')();
+    // the workout folder: picked once (the window's Folder… button until 0.2.2)
+    const name = document.querySelector('#folderName');
+    const showFolder = async () => {
+        if (!folderSupported()) {
+            name.textContent = "this window can't open folders: use Open .zwo";
+            return;
+        }
+        const f = await openFolder(false);
+        name.textContent = f.folder || 'none yet';
+    };
+    document.querySelector('#chooseFolder').addEventListener('click', async ev => {
+        ev.preventDefault();
+        try {
+            if (await chooseFolder()) {
+                Common.settingsStore.set(FOLDER_CHANGED_KEY, Date.now());
+                await showFolder();
+            }
+        } catch (e) {
+            name.textContent = `couldn't open a folder: ${(e && e.message) || e}`;
+        }
+    });
+    await showFolder();
 }

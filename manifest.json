@@ -2,8 +2,8 @@
     "manifest_version": 1,
     "id": "free-ride-workout",
     "name": "Free Ride Workout",
-    "description": "Ride your workout as a free ride: any route, your own gears, no erg, with your bike computer running it too. On screen: time left in the step, interval 3 of 5 and its part, the target from your FTP, the step's average power, the cadence target and the coach's notes, which stay up until the next one. Reads the workouts TrainingPeaks puts in Zwift (Custom > TrainingPeaks) through Sauce, or a .zwo file.",
-    "version": "0.2.1",
+    "description": "Ride your workout as a free ride: any route, your own gears, no erg, with your bike computer running it too. On screen: time left in the step, where you are in a set of intervals (On 3/9), the target from your FTP, the step's average power, the cadence target and the coach's notes, which stay up until the next one. Reads the .zwo you download from TrainingPeaks into a workout folder: the newest one saved today loads by itself.",
+    "version": "0.2.2",
     "author": "PaulCurtis5227",
     "web_root": "pages",
     "windows": [
@@ -11,7 +11,7 @@
             "file": "pages/workout.html",
             "id": "free-ride-workout-main",
             "name": "Free Ride Workout",
-            "description": "The workout: time left, interval N of M, target, step average, cadence, the coach's notes, a 2-minute graph and Start / Back / Skip (settings: the gear in the title bar)",
+            "description": "The workout: time left, interval N of M, target, step average, cadence, the coach's notes, a 2-minute graph and Start / Back / Skip (settings: the gear; right-click the name line at the top to show the title bar)",
             "overlay": true,
             "frame": false,
             "default_bounds": {
