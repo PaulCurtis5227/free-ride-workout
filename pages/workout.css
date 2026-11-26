@@ -173,8 +173,23 @@ html[data-theme="transparent-light"] .num {
     opacity: 0.4;
 }
 
-.num.cad.off {
-    background: rgb(255 102 57 / 0.35);
+/* out of the step's range (settings: Color …; 0.5.0; the user: "Red under, yellow over"), the number and its box */
+.num.low b,
+.num.low small {
+    color: #f94144;
+}
+
+.num.high b,
+.num.high small {
+    color: #f9c74f;
+}
+
+.num.low {
+    background: rgb(249 65 68 / 0.2) !important;
+}
+
+.num.high {
+    background: rgb(249 199 79 / 0.18) !important;
 }
 
 .note {

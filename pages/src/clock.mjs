@@ -142,3 +142,33 @@ export class StepPower {
         this._lastMs = null;
     }
 }
+
+/*
+ * Your power over the last windowS seconds (0.5.0; the user: "Make the power that is used to color things a 3 second
+ * average. Still show the live power"): the mean of the samples in the window (Zwift sends about one a second).
+ */
+export const COLOR_POWER_S = 3;
+
+export class RollingPower {
+    constructor(windowS = COLOR_POWER_S) {
+        this.windowMs = windowS * 1000;
+        this.samples = [];
+    }
+
+    add(atMs, w) {
+        if (!Number.isFinite(w)) return;
+        this.samples.push({at: atMs, w});
+        this.trim(atMs);
+    }
+
+    trim(nowMs) {
+        while (this.samples.length && this.samples[0].at <= nowMs - this.windowMs) this.samples.shift();
+    }
+
+    /* The average now, or null with no sample in the window. */
+    avg(nowMs) {
+        this.trim(nowMs);
+        if (!this.samples.length) return null;
+        return Math.round(this.samples.reduce((x, s) => x + s.w, 0) / this.samples.length);
+    }
+}

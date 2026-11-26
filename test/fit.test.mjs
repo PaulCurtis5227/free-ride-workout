@@ -123,3 +123,22 @@ test('not a FIT workout: a clear error', () => {
     activity[14 + 6 + 3 + 1] = 4;   // file_id type 4 = an activity
     assert.throws(() => fitWorkout(activity), /not a workout/);
 });
+
+test('out of range: a .fit range as it is; a .zwo target ± 5% of FTP; cadence ± 5 rpm when it is one number', async () => {
+    const {powerRange, cadenceRange, outside} = await import('../pages/src/plan.mjs');
+    const plan = buildPlan(JSON.parse(JSON.stringify(combineWorkout({fit: fitWorkout(fitBytes('M', STEPS)), ftpW: 240}).workout)));
+    const hard = plan.atoms[2];
+    assert.deepEqual(powerRange(hard, hard.fromFrac, 300), {low: 288, high: 336}, 'the Garmin\'s watts, whatever FTP');
+    assert.equal(outside(280, powerRange(hard, null, 240)), 'low');
+    assert.equal(outside(300, powerRange(hard, null, 240)), null);
+    assert.equal(outside(340, powerRange(hard, null, 240)), 'high');
+    assert.deepEqual(cadenceRange(plan.atoms[1]), {low: 95, high: 105});
+    assert.equal(outside(93, cadenceRange(plan.atoms[1])), 'low');
+    const zwo = buildPlan(parseZwo(ZWO));
+    const r = powerRange(zwo.atoms[1], zwo.atoms[1].fromFrac, 240);   // 75% of 240 = 180, ± 12
+    assert.deepEqual([Math.round(r.low), Math.round(r.high)], [168, 192]);
+    assert.deepEqual(cadenceRange(zwo.atoms[1]), {low: 95, high: 105}, 'Cadence="100" ± 5');
+    assert.equal(powerRange(zwo.atoms[1], null, null), null, 'no FTP: nothing to say');
+    assert.equal(outside(null, r), null);
+    assert.equal(powerRange({kind: 'free'}, null, 240), null);
+});

@@ -7,7 +7,7 @@ workout; this shows it on screen, with more than the bike computer can. A [Sauce
 - **Where you are:** time left in the step, "On 3/9", or "3/5 · part 2/3" when the parts have no names (also for repeats of 3 or more parts,
   which Zwift's workout files spell out step by step), the set and the time left in it, the time left overall.
 - **What to ride:** the target as your Garmin has it (171–195 W, from the .fit), or from your FTP for a .zwo alone (ramps show where they are now), the step's average power and
-  the last step's, the cadence target next to your cadence (red when 5 rpm off).
+  the last step's, the cadence target next to your cadence. The step average, your power (its 3 s average; the number shown stays live) and your cadence turn red under the step's range and yellow over it (each a setting; a .zwo alone has one number: ± 5% of FTP, ± 5 rpm).
 - **The coach's notes:** a step's note shows at its time and stays for that step (a repeat: its whole set) or until
   the next note; Notes shows the whole description.
 - **The steps rule.** Every number (sets, repeats, times, targets, cadence) comes from the workout's steps, which are

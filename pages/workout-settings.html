@@ -46,6 +46,18 @@
                         <option value="both" selected>Both</option>
                     </select>
                 </label>
+                <label title="Red when the step's average is under the step's range, yellow when over (a .zwo's single target: ± 5% of FTP)">
+                    <key>Color the step average:</key>
+                    <input type="checkbox" name="colorAvg" checked/>
+                </label>
+                <label title="Red when your power (its 3 s average; the number shown stays live) is under the step's range, yellow when over (a .zwo's single target: ± 5% of FTP)">
+                    <key>Color your power:</key>
+                    <input type="checkbox" name="colorPower" checked/>
+                </label>
+                <label title="Red when your cadence is under the step's range, yellow when over (a single cadence target: ± 5 rpm)">
+                    <key>Color your cadence:</key>
+                    <input type="checkbox" name="colorCadence" checked/>
+                </label>
                 <label title="Stopped (under 1 km/h for 2 s) pauses the workout; riding on resumes it, like the Garmin's auto pause">
                     <key>Auto pause:</key>
                     <input type="checkbox" name="autoPause" checked/>

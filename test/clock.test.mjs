@@ -73,3 +73,18 @@ test('step average is time-weighted, gaps capped, a stop starts fresh', () => {
     p.clearFrom(1);
     assert.equal(p.avg(1), null);
 });
+
+test('the 3 s power that colors Power: the samples of the last 3 s, none = nothing', async () => {
+    const {RollingPower} = await import('../pages/src/clock.mjs');
+    const p = new RollingPower(3);
+    assert.equal(p.avg(0), null);
+    p.add(1000, 300);
+    p.add(2000, 200);
+    p.add(3000, 100);
+    assert.equal(p.avg(3000), 200);
+    p.add(4000, 400);   // 1000 has left the window
+    assert.equal(p.avg(4000), Math.round((200 + 100 + 400) / 3));
+    p.add(4500, NaN);   // no reading: ignored
+    assert.equal(p.avg(4500), Math.round((200 + 100 + 400) / 3));
+    assert.equal(p.avg(9000), null, 'nothing for 3 s');
+});

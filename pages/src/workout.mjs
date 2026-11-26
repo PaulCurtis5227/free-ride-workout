@@ -13,8 +13,9 @@
  * Publishes a small data object on BroadcastChannel CHANNEL for other windows (the DS Grid, later).
  */
 import * as Common from '/pages/src/common.mjs';
-import {buildPlan, parseZwo, positionAt, targetShown, cadenceText, atomLine, fmtTime, watts} from './plan.mjs';
-import {WorkoutClock, StepPower, skipTarget, backTarget} from './clock.mjs';
+import {buildPlan, parseZwo, positionAt, targetShown, cadenceText, atomLine, fmtTime, watts, powerRange, cadenceRange,
+        outside} from './plan.mjs';
+import {WorkoutClock, StepPower, RollingPower, skipTarget, backTarget} from './clock.mjs';
 import {drawGraph, SPAN_S} from './graph.mjs';
 import {fitWorkout, combineWorkout} from './fit-workout.mjs';
 
@@ -27,6 +28,9 @@ export const SETTING_DEFAULTS = {
     autoPause: true,
     showGraph: true,
     showDescriptionNotes: false,   // the description is often stale (copied from an older workout): the steps rule
+    colorAvg: true,      // the step average red under the range, yellow over it (0.5.0)
+    colorPower: true,    // your power the same
+    colorCadence: true,  // your cadence the same (was: the box orange 5 rpm off)
     targetUnits: 'both', // targets in 'watts', 'pct' (of FTP: what the .zwo holds) or 'both' (watts big, percent small)
     // the look, as the Director Sportif's: see-through like Sauce's grid (mouse over shows the window), or a solid color
     themeOverride: 'transparent-dark',
@@ -52,6 +56,14 @@ function applyDefaults() {
 }
 
 const $ = sel => document.querySelector(sel);
+
+/* A number's box marked 'low' (under the range) or 'high' (over it), or neither. */
+function mark(sel, level) {
+    const el = $(sel);
+    if (!el) return;
+    el.classList.toggle('low', level === 'low');
+    el.classList.toggle('high', level === 'high');
+}
 
 function loadSession() {
     try {
@@ -86,6 +98,7 @@ export async function main() {
     let settings = Common.settingsStore.get();
 
     const live = {power: null, cadence: null, speed: null, zwiftFtp: null, lastAt: 0};
+    const power3s = new RollingPower();   // what Power is colored by; the number shown stays live
     let session = loadSession();     // {key, label, workout, source, clock, power, history}
     let plan = null;
     let clock = new WorkoutClock();
@@ -253,6 +266,7 @@ export async function main() {
         if (!st) return;
         const n = now();
         live.power = Number.isFinite(st.power) ? st.power : null;
+        power3s.add(n, live.power);
         live.cadence = Number.isFinite(st.cadence) ? st.cadence : null;
         live.speed = Number.isFinite(st.speed) ? st.speed : null;
         live.lastAt = n;
@@ -319,6 +333,7 @@ export async function main() {
             $('#left').textContent = '0:00';
             $('#section').textContent = '';
             for (const id of ['#target', '#avg', '#cad', '#cadNow', '#next']) $(id).textContent = '';
+            for (const id of ['#avgBox', '#powerBox', '#cadBox']) mark(id, null);
         } else {
             const a = pos.atom;
             $('#label').textContent = a.label;
@@ -338,10 +353,13 @@ export async function main() {
             $('#avgSub').textContent = prev != null ? `last ${prev}` : '';
             $('#cad').textContent = cadenceText(a.cadence) || '–';
             $('#cadBox').classList.toggle('none', !a.cadence);
-            const off = a.cadence && live.cadence != null &&
-                (live.cadence < a.cadence.low - 5 || live.cadence > a.cadence.high + 5);
             $('#cadNow').textContent = live.cadence != null ? `you ${live.cadence}` : '';
-            $('#cadBox').classList.toggle('off', !!off && clock.running);
+            // out of range (0.5.0, a setting each): red under, yellow over; only while the workout runs
+            const pr = powerRange(a, pos.frac, plan.ftpW || f);
+            const fresh = n - live.lastAt < 5000;
+            mark('#avgBox', settings.colorAvg && clock.running ? outside(avg, pr) : null);
+            mark('#powerBox', settings.colorPower && clock.running && fresh ? outside(power3s.avg(n), pr) : null);
+            mark('#cadBox', settings.colorCadence && clock.running && fresh ? outside(live.cadence, cadenceRange(a)) : null);
             const nx = pos.next;
             $('#next').textContent = nx ? `Next: ${nx.label} · ${atomLine(nx, f, settings.targetUnits)}` : 'Next: the end';
         }

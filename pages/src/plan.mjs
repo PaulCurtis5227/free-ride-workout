@@ -454,6 +454,37 @@ export function positionAt(plan, t) {
 export const watts = (f, ftpW) => (f != null && Number.isFinite(ftpW) && ftpW > 0 ? Math.round(f * ftpW) : null);
 
 /*
+ * In range? (0.5.0; the user: "color the average/power/cadence values if they are outside the range"). A .fit step
+ * has its range (watts as the Garmin's, or percent of ftpW); a .zwo step has one number (or a ramp's number now), so
+ * its range is that number ± SINGLE_POWER_FRAC of FTP. Cadence: the step's range; one number ± SINGLE_CADENCE_RPM.
+ */
+export const SINGLE_POWER_FRAC = 0.05;
+export const SINGLE_CADENCE_RPM = 5;
+
+/* The step's power range now: {low, high} in watts, or null (free ride, all out, no FTP to work from). */
+export function powerRange(atom, frac, ftpW) {
+    if (!atom || atom.kind === 'free' || atom.kind === 'max') return null;
+    if (atom.lowW != null && atom.highW != null) return {low: atom.lowW, high: atom.highW};
+    if (!(Number.isFinite(ftpW) && ftpW > 0)) return null;
+    if (atom.lowFrac != null && atom.highFrac != null) return {low: atom.lowFrac * ftpW, high: atom.highFrac * ftpW};
+    const f = frac ?? atom.fromFrac;
+    return f == null ? null : {low: (f - SINGLE_POWER_FRAC) * ftpW, high: (f + SINGLE_POWER_FRAC) * ftpW};
+}
+
+/* The step's cadence range: {low, high} rpm, or null. */
+export function cadenceRange(atom) {
+    const c = atom && atom.cadence;
+    if (!c) return null;
+    return c.low === c.high ? {low: c.low - SINGLE_CADENCE_RPM, high: c.high + SINGLE_CADENCE_RPM} : {low: c.low, high: c.high};
+}
+
+/* 'low' / 'high' when value is outside range, else null (no value or no range: nothing to say). */
+export function outside(value, range) {
+    if (value == null || !Number.isFinite(value) || !range) return null;
+    return value < range.low ? 'low' : value > range.high ? 'high' : null;
+}
+
+/*
  * How targets are shown (setting targetUnits): a .zwo gives power as a fraction of FTP, so watts need an FTP.
  * 'watts' = "245 W", 'pct' = "95%", 'both' = "245 W (95%)". With no FTP known, watts fall back to percent.
  */
