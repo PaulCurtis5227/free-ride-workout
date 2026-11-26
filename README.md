@@ -21,15 +21,13 @@ workout; this shows it on screen, with more than the bike computer can. A [Sauce
 **Getting the workout.** Zwift shows TrainingPeaks workouts under Custom › TrainingPeaks but keeps them inside the
 game, where Sauce can't read them. So:
 
-1. Once: in settings (right-click the name line at the top, then the gear), **Workout folder: Choose…** and pick a
-   folder for workouts (a folder inside Downloads, e.g. `Downloads\Workouts`: Downloads itself can't be opened by a page). The mod remembers it.
-2. Just before the ride: in TrainingPeaks, open the workout and download it as a **.zwo** into that folder. Any name
-   works. The plan can change, so download on the day rather than a week ahead.
-3. The window loads the newest file saved today by itself, even if it's already open (it looks every 15 s until you
-   start). **Open .zwo** opens any other file.
+1. Just before the ride: in TrainingPeaks, open the workout and download it as a **.zwo** (it lands in Downloads, as
+   usual). The plan can change, so download on the day rather than a week ahead.
+2. Press **Open .zwo** and pick the file. The line under the buttons says what it loaded.
 
-After a restart the window may ask for the folder again: press **Reload** and allow it. No TrainingPeaks or Zwift
-login in this mod.
+The workout stays loaded until you open another one, through closing and reopening the window. No TrainingPeaks or
+Zwift login in this mod. (Why not a watched folder: inside Sauce the browser's folder access hangs on Downloads, and a
+folder of its own would change where your browser saves.)
 
 Settings (the gear in the title bar; right-click the name line at the top of the window to show it): FTP (empty = your Zwift profile's FTP, read through Sauce; Zwift needn't be running), targets in watts, % of
 FTP or both (a .zwo holds percent of FTP; watts come from the FTP), auto pause, graph, description under the step, and

@@ -3,7 +3,7 @@
  * Copyright (C) 2026 Paul Curtis
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * The workout window: today's workout from the coach (TrainingPeaks -> Zwift -> Sauce), ridden on any route while the
+ * The workout window: today's workout from the coach (a .zwo downloaded from TrainingPeaks, Open .zwo), ridden on any route while the
  * Garmin runs the same workout. It shows what the Garmin shows and more: time left in the step, where you are in
  * a repeat ("On 3/9", "3/5 · part 2/3"), the target from FTP, the step's average power, the cadence target,
  * the coach's notes (kept for their whole step; they vanish on the Garmin), the section's paragraph from the description (off by default: often stale),
@@ -16,12 +16,6 @@ import * as Common from '/pages/src/common.mjs';
 import {buildPlan, parseZwo, positionAt, targetShown, cadenceText, atomLine, fmtTime, watts} from './plan.mjs';
 import {WorkoutClock, StepPower, skipTarget, backTarget} from './clock.mjs';
 import {drawGraph, SPAN_S} from './graph.mjs';
-import {loadWorkoutList, todays, workoutLabel} from './workout-list.mjs';
-import {walkWorkouts} from './workout-walk.mjs';
-import {openFolder, chooseFolder, folderSupported, newestToday, withTimeout, FOLDER_POLL_MS} from './workout-folder.mjs';
-
-/* the settings window says the workout folder changed: a setting, so the main window's 'set' event hears it */
-export const FOLDER_CHANGED_KEY = 'folderChangedAt';
 
 export const CHANNEL = 'free-ride-workout/v1';
 const SESSION_KEY = 'free-ride-workout-session-v1';
@@ -91,7 +85,6 @@ export async function main() {
     let settings = Common.settingsStore.get();
 
     const live = {power: null, cadence: null, speed: null, zwiftFtp: null, lastAt: 0};
-    const list = {items: [], raw: null, errors: []};
     let session = loadSession();     // {key, label, workout, source, clock, power, history}
     let plan = null;
     let clock = new WorkoutClock();
@@ -130,75 +123,33 @@ export async function main() {
         saveSession(session);
     }
 
-    /* ----- the workout list ----- */
+    /* ----- the workout: a .zwo you open ----- */
 
     /*
-     * The picker: the workout folder's .zwo files (TrainingPeaks downloads) first, then anything Zwift's web API
-     * gives Sauce (today: nothing from TrainingPeaks; kept in case Zwift changes that). ask = may ask the rider to
-     * OK the folder again (only from a button press).
+     * 0.3.0 (the user: "go with 2"): the rider downloads the coach's .zwo from TrainingPeaks into Downloads as usual,
+     * then Open .zwo (one click and a double-click; no drag and drop: the user). The workout folder is gone: inside
+     * Sauce the folder picker hung on Downloads (Chromium protects it, and Sauce has no answer for that request), and a
+     * folder of its own would move the browser's save location. Zwift's own list is gone too: Zwift keeps the coach's
+     * workouts in memory, where Sauce can't read them.
      */
-    async function reloadList(autoPick, ask = false) {
-        $('#info').textContent = 'Reading your workouts…';
-        const folder = await openFolder(ask);
-        const got = await loadWorkoutList(Common.rpc);
-        Object.assign(list, got, {folder, items: [...folder.items, ...got.items]});
-        // no list to pick from (0.2.2, the user: "Do we need the No workouts found drop down"): the newest file saved
-        // today loads by itself, Open .zwo opens any other; the folder is picked in settings
-        const zwiftN = got.items.length;
-        const fromZwift = zwiftN ? ` (${zwiftN} from Zwift)` : '';
-        $('#info').textContent =
-            folder.state === 'ok' ? (newestToday(folder.items) ? '' :
-                `Nothing saved in ${folder.folder} today: download the workout's .zwo from TrainingPeaks into it${fromZwift}.`) :
-            folder.state === 'ask' ? `Press Reload to open your workout folder (${folder.folder})${fromZwift}.` :
-            folder.state === 'error' ? `Couldn't read your workout folder: ${folder.error}${fromZwift}.` :
-            folderSupported() ? `Pick your workout folder in settings (right-click the top line, then the gear), then download the workout's .zwo from TrainingPeaks into it${fromZwift}.` :
-            `This window can't open folders: use Open .zwo${fromZwift}.`;
-        list.folderSig = folderSig(folder);
-        if (autoPick && !(session && clock.started)) {
-            // the newest download of today; Zwift's own list by its dates (never a folder file by its name's date:
-            // downloaded days ahead, it may be stale)
-            const today = newestToday(folder.items) || todays(got.items);
-            if (today && String(today.id) !== String(session?.key)) await pickItem(today);
-        }
-    }
+    const HINT = "Download today's workout from TrainingPeaks as a .zwo, then press Open .zwo and pick it.";
 
-    const folderSig = f => (f.state === 'ok' ? f.items.map(i => i.key).join('|') : f.state);
-
-    /* Until the ride starts, look in the folder now and then: a workout downloaded after the window opened loads. */
-    let polling = false;
-    setInterval(async () => {
-        if (polling || (session && clock.started) || !list.folder || list.folder.state !== 'ok') return;
-        polling = true;
-        try {
-            const f = await openFolder(false);
-            if (f.state === 'ok' && folderSig(f) !== list.folderSig) await reloadList(true);
-        } finally {
-            polling = false;
-        }
-    }, FOLDER_POLL_MS);
-
-    async function pickItem(item) {
-        if (item && item.source === 'folder') {
-            try {
-                useWorkout(parseZwo(item.text), {key: item.key, label: workoutLabel(item), source: 'folder'});
-                $('#info').textContent = '';
-            } catch (e) {
-                $('#info').textContent = `Couldn't read ${item.fileName}: ${(e && e.message) || e}`;
-            }
+    async function loadFile(file) {
+        if (!file) return;
+        if (!/\.(zwo|xml)$/i.test(file.name)) {
+            $('#info').textContent = `${file.name} isn't a workout: use the .zwo from TrainingPeaks.`;
             return;
         }
-        if (!item || item.id == null) {
-            $('#info').textContent = 'This entry has no workout id. Save raw data and send it to Claude.';
+        if (clock.running) {
+            $('#info').textContent = 'Pause first: a workout is running.';
             return;
         }
-        $('#info').textContent = `Loading ${item.name}…`;
         try {
-            const workout = await Common.rpc.getWorkout(item.id);
-            list.lastWorkout = workout;
-            useWorkout(workout, {key: String(item.id), label: workoutLabel(item), source: 'zwift'});
-            $('#info').textContent = '';
-        } catch (e) {
-            $('#info').textContent = `Sauce couldn't load workout ${item.id}: ${(e && e.message) || e}. Save raw data and send it to Claude.`;
+            const workout = parseZwo(await file.text());
+            useWorkout(workout, {key: `file:${file.name}@${file.lastModified ?? ''}`, label: file.name, source: 'file'});
+            $('#info').textContent = `Loaded ${plan ? plan.name : file.name} from ${file.name}.`;
+        } catch (err) {
+            $('#info').textContent = `Couldn't read ${file.name}: ${(err && err.message) || err}`;
         }
     }
 
@@ -245,43 +196,17 @@ export async function main() {
         persist();
         render();
     });
-    $('#reload').addEventListener('click', () => reloadList(!(session && clock.started), true));
-    // a real button opens the hidden file input (0.2.1: a label drawn as a button showed as plain text in Sauce)
+    // a real button opens the hidden file input (0.2.1: a label drawn as a button showed as plain text in Sauce);
+    // says what happened either way (0.2.3: picking the workout already shown looked like nothing happened)
     $('#openZwo').addEventListener('click', () => $('#zwo').click());
-    $('#zwo').addEventListener('change', async e => {
-        // says what happened either way (0.2.3: picking the workout already shown looked like nothing happened)
+    $('#zwo').addEventListener('change', e => {
         const file = e.target.files && e.target.files[0];
         e.target.value = '';
-        if (!file) return;
-        if (clock.running) {
-            $('#info').textContent = 'Pause first: a workout is running.';
-            return;
-        }
-        try {
-            const workout = parseZwo(await file.text());
-            useWorkout(workout, {key: `file:${file.name}`, label: file.name, source: 'file'});
-            $('#info').textContent = `Loaded ${plan ? plan.name : file.name} from ${file.name}.`;
-        } catch (err) {
-            $('#info').textContent = `Couldn't read ${file.name}: ${(err && err.message) || err}`;
-        }
-    });
-    $('#walkLog').addEventListener('click', async () => {
-        const btn = $('#walkLog');
-        btn.disabled = true;
-        $('#info').textContent = 'Looking in every workout folder…';
-        try {
-            const {text, counts} = await walkWorkouts(Common.rpc);
-            download(`free-ride-workout-log-${stamp()}.txt`, text, 'text/plain');
-            $('#info').textContent = `Saved the workout log: ${counts.folders} folder(s), ${counts.workoutsInFolders} workout(s) in them, ` +
-                `${counts.allWorkouts} custom workout(s) in all. Send it to Claude.`;
-        } finally {
-            btn.disabled = false;
-        }
+        loadFile(file);
     });
     $('#saveRaw').addEventListener('click', () => {
         download(`free-ride-workout-raw-${stamp()}.json`, JSON.stringify({
-            saved: new Date().toISOString(), list: list.raw, errors: list.errors, items: list.items,
-            workout: session?.workout ?? null, plan,
+            saved: new Date().toISOString(), label: session?.label ?? null, workout: session?.workout ?? null, plan,
         }, null, 1));
     });
 
@@ -328,10 +253,8 @@ export async function main() {
         }
     });
 
-    Common.settingsStore.addEventListener('set', ev => {
+    Common.settingsStore.addEventListener('set', () => {
         settings = Common.settingsStore.get();
-        // a new workout folder picked in the settings window
-        if (ev && ev.data && ev.data.key === FOLDER_CHANGED_KEY) reloadList(!(session && clock.started));
         applyLook();
         render();
     });
@@ -434,60 +357,11 @@ export async function main() {
     setInterval(render, 250);
     setInterval(persist, 2000);
     window.addEventListener('beforeunload', persist);
-    reloadList(true);
+    if (!plan) $('#info').textContent = HINT;
 }
 
 export async function settingsMain() {
     Common.initInteractionListeners();
     applyDefaults();
     await Common.initSettingsForm('#configForm')();
-    // the workout folder: picked once (the window's Folder… button until 0.2.2)
-    const name = document.querySelector('#folderName');
-    // what the folder holds, or the step it stopped at (0.2.3: in Sauce a pick showed nothing at all)
-    const showFolder = async () => {
-        if (!folderSupported()) {
-            name.textContent = "this window can't open folders: use Open .zwo";
-            return;
-        }
-        let f;
-        try {
-            f = await withTimeout(openFolder(false), 10000, 'reading the folder');
-        } catch (e) {
-            name.textContent = `couldn't read the folder: ${(e && e.message) || e}`;
-            return;
-        }
-        const today = f.state === 'ok' ? newestToday(f.items) : null;
-        name.textContent =
-            f.state === 'none' ? 'none yet' :
-            f.state === 'ask' ? `${f.folder} (the workout window asks for it: press Reload there)` :
-            f.state === 'error' ? `${f.folder || 'the folder'}: ${f.error}` :
-            `${f.folder}: ${f.items.length} .zwo file(s)${today ? `, today's: ${today.name}` : ', none saved today'}`;
-    };
-    // One picker at a time: a second press while one is open fails "File picker already active". Downloads itself is
-    // refused by Chromium: a folder inside it is fine.
-    let picking = false;
-    const OPEN_NOTE = "the folder picker is still open: finish or cancel it first";
-    document.querySelector('#chooseFolder').addEventListener('click', async ev => {
-        ev.preventDefault();
-        if (picking) {
-            name.textContent = OPEN_NOTE;
-            return;
-        }
-        picking = true;
-        try {
-            const got = await chooseFolder(text => { name.textContent = text; });
-            if (got) {
-                Common.settingsStore.set(FOLDER_CHANGED_KEY, Date.now());
-                await showFolder();
-            }
-        } catch (e) {
-            const msg = (e && e.message) || String(e);
-            name.textContent = /already active/i.test(msg) ? OPEN_NOTE :
-                /system files|not allowed|security/i.test(msg) ? "that folder can't be opened (Downloads itself can't): pick or make a folder inside it" :
-                `couldn't open a folder: ${msg}`;
-        } finally {
-            picking = false;
-        }
-    });
-    await showFolder();
 }

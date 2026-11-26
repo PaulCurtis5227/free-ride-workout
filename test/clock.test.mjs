@@ -7,7 +7,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {WorkoutClock, StepPower, skipTarget, backTarget, AUTO_PAUSE_S} from '../pages/src/clock.mjs';
 import {buildPlan} from '../pages/src/plan.mjs';
-import {loadWorkoutList, todays} from '../pages/src/workout-list.mjs';
 
 const plan = buildPlan({workout: [
     {type: 'warmup', Duration: '300', PowerLow: '0.5', PowerHigh: '0.7'},
@@ -73,30 +72,4 @@ test('step average is time-weighted, gaps capped, a stop starts fresh', () => {
     assert.equal(p.avg(2), null);
     p.clearFrom(1);
     assert.equal(p.avg(1), null);
-});
-
-test('the workout list: the TrainingPeaks folder, today first, a broken rpc reported', async () => {
-    const rpc = {
-        getWorkoutSchedule: async () => { throw new Error('404'); },
-        getWorkoutCollections: async () => [{id: 'c1', name: 'TrainingPeaks'}, {id: 'c2', name: 'Mine'}],
-        getWorkoutCollection: async id => (id === 'c1' ? [
-            {id: 'w1', name: '2026-11-22 Endurance'},
-            {id: 'w2', name: 'Threshold 5x', scheduledDate: '2026-11-23'},
-        ] : []),
-        getWorkouts: async () => { throw new Error('should not be needed'); },
-    };
-    const got = await loadWorkoutList(rpc, new Date('2026-11-23T08:00:00'));
-    assert.deepEqual(got.items.map(i => i.id), ['w1', 'w2']);
-    assert.match(got.errors[0], /getWorkoutSchedule: 404/);
-    assert.equal(todays(got.items, new Date('2026-11-23T08:00:00')).id, 'w2');
-});
-
-test('the workout list: no folder, custom workouts that mention TrainingPeaks', async () => {
-    const rpc = {
-        getWorkoutSchedule: async () => ({}),
-        getWorkoutCollections: async () => null,
-        getWorkouts: async () => ({workouts: [{id: 'a', name: 'Mine'}, {id: 'b', name: 'X', author: 'Coach (via TrainingPeaks)'}]}),
-    };
-    const got = await loadWorkoutList(rpc);
-    assert.deepEqual(got.items.map(i => i.id), ['b']);
 });
