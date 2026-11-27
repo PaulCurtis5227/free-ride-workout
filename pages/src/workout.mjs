@@ -17,7 +17,7 @@ import {buildPlan, parseZwo, positionAt, targetShown, cadenceText, atomLine, fmt
         outside} from './plan.mjs';
 import {WorkoutClock, StepPower, RollingPower, skipTarget, backTarget} from './clock.mjs';
 import {drawGraph, SPAN_S} from './graph.mjs';
-import {fitWorkout, combineWorkout} from './fit-workout.mjs';
+import {fitWorkout, combineWorkout, sameWorkoutFiles} from './fit-workout.mjs';
 
 export const CHANNEL = 'free-ride-workout/v1';
 const SESSION_KEY = 'free-ride-workout-session-v1';
@@ -99,6 +99,7 @@ export async function main() {
 
     const live = {power: null, cadence: null, speed: null, zwiftFtp: null, lastAt: 0};
     const power3s = new RollingPower();   // what Power is colored by; the number shown stays live
+    const cadence3s = new RollingPower();   // the same for Cadence (0.6.0)
     let session = loadSession();     // {key, label, workout, source, clock, power, history}
     let plan = null;
     let clock = new WorkoutClock();
@@ -151,7 +152,7 @@ export async function main() {
      * names them alike, so they sit together). A page can't look for the other file itself. Both = the .fit's steps (the
      * Garmin's ranges, names, cadence) with the .zwo's notes; one alone says what the other would add.
      */
-    const HINT = "Download today's workout from TrainingPeaks as a .fit and a .zwo, then press Open workout and pick both (Shift+click).";
+    const HINT = "Download today's workout from TrainingPeaks as a .fit and a .zwo, then press Open workout and pick one, then Open workout again for the other (or both at once).";
 
     async function loadFiles(files) {
         const list = [...(files || [])];
@@ -168,16 +169,34 @@ export async function main() {
             return;
         }
         try {
-            const zwo = zwoFile ? parseZwo(await zwoFile.text()) : null;
+            let zwo = zwoFile ? parseZwo(await zwoFile.text()) : null;
+            let fit = fitFile ? fitWorkout(new Uint8Array(await fitFile.arrayBuffer())) : null;
+            let fitName = fitFile?.name ?? null, zwoName = zwoFile?.name ?? null;
+            // one file now and the other half opened before (0.6.0): the two together, as if picked at once
+            const p = session?.parts;
+            let paired = false;
+            if (p && !fit && zwo && p.fit && sameWorkoutFiles(p.fitName, zwoName, p.fit.name, zwo.name)) {
+                fit = p.fit;
+                fitName = p.fitName;
+                paired = true;
+            } else if (p && fit && !zwo && p.zwo && sameWorkoutFiles(p.zwoName, fitName, p.zwo.name, fit.name)) {
+                zwo = p.zwo;
+                zwoName = p.zwoName;
+                paired = true;
+            }
             const zwoPlan = zwo ? buildPlan(zwo) : null;
-            const fit = fitFile ? fitWorkout(new Uint8Array(await fitFile.arrayBuffer())) : null;
             const {workout, from, warnings} = combineWorkout({fit, zwo, zwoPlan, ftpW: ftp()});
-            const stamps = [fitFile, zwoFile].filter(Boolean).map(f => f.lastModified ?? '').join('+');
-            useWorkout(workout, {key: `file:${names.join('+')}@${stamps}`, label: names.join(' + '), source: 'file'});
+            const both = [fitName, zwoName].filter(Boolean);
+            const parts = {fit, fitName, zwo, zwoName};
+            const meta = {key: `file:${both.join('+')}`, label: both.join(' + '), source: 'file', parts};
+            // the other half added to a workout already under way: the clock and your power carry on
+            const keep = paired && clock.started ? {clock: clock.state(), history,
+                power: buildPlan(JSON.parse(JSON.stringify(workout))).atoms.length === plan?.atoms.length ? stepPower.state() : undefined} : null;
+            useWorkout(workout, meta, keep);
             const what = from === 'both' ? "from the .fit (targets as on your Garmin) and the .zwo (the coach's notes)" :
-                from === 'fit' ? `from ${fitFile.name}: no coach's notes (pick the .zwo with it to get them)` :
-                `from ${zwoFile.name}: targets are TrainingPeaks' middle values, no ranges (pick the .fit with it for your Garmin's)`;
-            $('#info').textContent = `Loaded ${plan ? plan.name : names[0]} ${what}.` +
+                from === 'fit' ? `from ${fitName}: no coach's notes yet (open the .zwo too to add them)` :
+                `from ${zwoName}: targets are TrainingPeaks' middle values, no ranges yet (open the .fit too for your Garmin's)`;
+            $('#info').textContent = `Loaded ${plan ? plan.name : both[0]} ${what}.` +
                 (warnings.length ? ` Note: ${warnings.join('; ')}.` : '');
         } catch (err) {
             $('#info').textContent = `Couldn't read ${names.join(' + ')}: ${(err && err.message) || err}`;
@@ -268,6 +287,7 @@ export async function main() {
         live.power = Number.isFinite(st.power) ? st.power : null;
         power3s.add(n, live.power);
         live.cadence = Number.isFinite(st.cadence) ? st.cadence : null;
+        cadence3s.add(n, live.cadence);
         live.speed = Number.isFinite(st.speed) ? st.speed : null;
         live.lastAt = n;
         if (d.athlete && d.athlete.ftp > 0) live.zwiftFtp = d.athlete.ftp;
@@ -332,7 +352,7 @@ export async function main() {
             $('#label').textContent = 'Workout done';
             $('#left').textContent = '0:00';
             $('#section').textContent = '';
-            for (const id of ['#target', '#avg', '#cad', '#cadNow', '#next']) $(id).textContent = '';
+            for (const id of ['#target', '#avg', '#cadNow', '#next']) $(id).textContent = '';
             for (const id of ['#avgBox', '#powerBox', '#cadBox']) mark(id, null);
         } else {
             const a = pos.atom;
@@ -351,19 +371,19 @@ export async function main() {
             $('#avg').textContent = avg != null ? `${avg}` : '–';
             const prev = a.i > 0 ? stepPower.avg(a.i - 1) : null;
             $('#avgSub').textContent = prev != null ? `last ${prev}` : '';
-            $('#cad').textContent = cadenceText(a.cadence) || '–';
-            $('#cadBox').classList.toggle('none', !a.cadence);
-            $('#cadNow').textContent = live.cadence != null ? `you ${live.cadence}` : '';
+            // your cadence big, the step's target under it (0.6.0; the user: the field was blank with no target)
+            $('#cadNow').textContent = a.cadence ? `target ${cadenceText(a.cadence)}` : 'no target';
             // out of range (0.5.0, a setting each): red under, yellow over; only while the workout runs
             const pr = powerRange(a, pos.frac, plan.ftpW || f);
             const fresh = n - live.lastAt < 5000;
             mark('#avgBox', settings.colorAvg && clock.running ? outside(avg, pr) : null);
             mark('#powerBox', settings.colorPower && clock.running && fresh ? outside(power3s.avg(n), pr) : null);
-            mark('#cadBox', settings.colorCadence && clock.running && fresh ? outside(live.cadence, cadenceRange(a)) : null);
+            mark('#cadBox', settings.colorCadence && clock.running && fresh ? outside(cadence3s.avg(n), cadenceRange(a)) : null);
             const nx = pos.next;
             $('#next').textContent = nx ? `Next: ${nx.label} · ${atomLine(nx, f, settings.targetUnits)}` : 'Next: the end';
         }
         $('#power').textContent = live.power != null && n - live.lastAt < 5000 ? `${Math.round(live.power)}` : '–';
+        $('#cad').textContent = live.cadence != null && n - live.lastAt < 5000 ? `${Math.round(live.cadence)}` : '–';
         $('#note').textContent = pos.note ? pos.note.text : '';
         $('#note').hidden = !pos.note;
         const sn = !pos.done && settings.showDescriptionNotes && pos.block && pos.block.sectionNote;
@@ -387,7 +407,7 @@ export async function main() {
 
     applyLook();
     if (session && session.workout) {
-        useWorkout(session.workout, {key: session.key, label: session.label, source: session.source}, session);
+        useWorkout(session.workout, {key: session.key, label: session.label, source: session.source, parts: session.parts}, session);
     } else {
         render();
     }

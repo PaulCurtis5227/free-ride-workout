@@ -195,3 +195,16 @@ export function combineWorkout({fit = null, zwo = null, zwoPlan = null, ftpW = n
     };
     return {workout, from: zwoPlan ? 'both' : 'fit', warnings};
 }
+
+/*
+ * 0.6.0 (the user: "two sequential loads of the different formats of the same file is the same as loading them both
+ * at once"; no keyboard for Shift+click): is a file opened now the other half of the one opened before? Yes when the
+ * file names match without their extension (TrainingPeaks names both alike) or the workouts' names match.
+ */
+const normName = x => String(x || '').toLowerCase().replace(/\.[a-z0-9]+$/, '').replace(/\(\d+\)$/, '').replace(/[^a-z0-9]/g, '');
+
+export function sameWorkoutFiles(fileA, fileB, titleA, titleB) {
+    if (normName(fileA) && normName(fileA) === normName(fileB)) return true;
+    const ta = String(titleA || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    return !!ta && ta !== 'workout' && ta === String(titleB || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+}

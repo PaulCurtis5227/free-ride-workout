@@ -34,7 +34,11 @@ html.workout {
     font-size: calc(var(--workout-scale, 1) * 4.2mm);
 }
 
+/* 0.6.0 (the user: "The numbers are too small. It is a big window"): the numbers and the time left grow with the
+   window's width (cqi = 1% of #app's width), never smaller than before, × the Text size setting */
 #app {
+    container-type: inline-size;
+    --grow: var(--workout-scale, 1);
     flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
@@ -106,7 +110,7 @@ button {
 }
 
 .head .label {
-    font-size: 1.5rem;
+    font-size: max(1.5rem, calc(5cqi * var(--grow)));
     font-weight: 700;
     line-height: 1.15;
 }
@@ -117,7 +121,7 @@ button {
 }
 
 .head .left {
-    font-size: 2.8rem;
+    font-size: max(2.8rem, calc(13cqi * var(--grow)));
     font-weight: 700;
     font-variant-numeric: tabular-nums;
     line-height: 1;
@@ -149,13 +153,13 @@ html[data-theme="transparent-light"] .num {
 }
 
 .num key {
-    font-size: 0.72rem;
+    font-size: max(0.72rem, calc(2.4cqi * var(--grow)));
     text-transform: uppercase;
     opacity: 0.65;
 }
 
 .num b {
-    font-size: 1.6rem;
+    font-size: max(1.6rem, calc(9cqi * var(--grow)));
     font-variant-numeric: tabular-nums;
     line-height: 1.1;
     white-space: nowrap;
@@ -163,14 +167,19 @@ html[data-theme="transparent-light"] .num {
     text-overflow: ellipsis;
 }
 
-.num small {
-    font-size: 0.75rem;
-    opacity: 0.75;
-    white-space: nowrap;
+/* the target's range is the longest text: a wider box, a smaller number */
+.num.target {
+    flex-grow: 1.5;
 }
 
-.num.cad.none b {
-    opacity: 0.4;
+.num.target b {
+    font-size: max(1.6rem, calc(5.2cqi * var(--grow)));
+}
+
+.num small {
+    font-size: max(0.75rem, calc(2.6cqi * var(--grow)));
+    opacity: 0.75;
+    white-space: nowrap;
 }
 
 /* out of the step's range (settings: Color …; 0.5.0; the user: "Red under, yellow over"), the number and its box */

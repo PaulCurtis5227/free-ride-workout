@@ -142,3 +142,12 @@ test('out of range: a .fit range as it is; a .zwo target Â± 5% of FTP; cadence Â
     assert.equal(outside(null, r), null);
     assert.equal(powerRange({kind: 'free'}, null, 240), null);
 });
+
+test('two opens in a row: the .fit and the .zwo of the same workout are a pair', async () => {
+    const {sameWorkoutFiles} = await import('../pages/src/fit-workout.mjs');
+    assert.ok(sameWorkoutFiles('VO2MAX_Intervals.fit', 'VO2MAX_Intervals.zwo'));
+    assert.ok(sameWorkoutFiles('VO2MAX_Intervals.fit', 'VO2MAX_Intervals (1).zwo'), 'a second download');
+    assert.ok(sameWorkoutFiles('a.fit', 'b.zwo', 'Micro intervals', 'Micro Intervals'), 'the workouts\' names');
+    assert.ok(!sameWorkoutFiles('Sweet_spot.fit', 'VO2MAX.zwo', 'Sweet spot', 'VO2MAX'));
+    assert.ok(!sameWorkoutFiles('a.fit', 'b.zwo', 'Workout', 'Workout'), 'the fallback name is no match');
+});

@@ -7,7 +7,7 @@ workout; this shows it on screen, with more than the bike computer can. A [Sauce
 - **Where you are:** time left in the step, "On 3/9", or "3/5 · part 2/3" when the parts have no names (also for repeats of 3 or more parts,
   which Zwift's workout files spell out step by step), the set and the time left in it, the time left overall.
 - **What to ride:** the target as your Garmin has it (171–195 W, from the .fit), or from your FTP for a .zwo alone (ramps show where they are now), the step's average power and
-  the last step's, the cadence target next to your cadence. The step average, your power (its 3 s average; the number shown stays live) and your cadence turn red under the step's range and yellow over it (each a setting; a .zwo alone has one number: ± 5% of FTP, ± 5 rpm).
+  the last step's, your cadence with the step's cadence target under it. The step average, your power and your cadence (their 3 s averages; the numbers shown stay live) turn red under the step's range and yellow over it (each a setting; a .zwo alone has one number: ± 5% of FTP, ± 5 rpm).
 - **The coach's notes:** a step's note shows at its time and stays for that step (a repeat: its whole set) or until
   the next note; Notes shows the whole description.
 - **The steps rule.** Every number (sets, repeats, times, targets, cadence) comes from the workout's steps, which are
@@ -15,7 +15,8 @@ workout; this shows it on screen, with more than the bike computer can. A [Sauce
   ("8 times" over a set of 9). The description's paragraph for the section you're in ("WU:", "MS:", "Main set 2:",
   "CD:") can be shown under the step (settings: Description under the step), off by default.
 - A graph 2 minutes back and ahead, and what's next.
-- Big buttons: Start / Pause, Back, Skip, −5 s / +5 s (to line up with your bike computer), Notes.
+- The numbers grow with the window's width.
+- Big buttons: Start / Pause (pause whichever of the two runs ahead to line them up), Back, Skip, −5 s / +5 s (to line up with your bike computer), Notes.
 - Auto pause when you stop; closing and reopening the window carries on where it was.
 
 **Getting the workout.** Zwift shows TrainingPeaks workouts under Custom › TrainingPeaks but keeps them inside the
@@ -23,8 +24,9 @@ game, where Sauce can't read them. So:
 
 1. Just before the ride: in TrainingPeaks, open the workout and download it as a **.fit** and as a **.zwo** (they
    land in Downloads, as usual, with the same name). The plan can change, so download on the day.
-2. Press **Open workout** and pick both (click one, Shift+click the other). The line under the buttons says what it
-   loaded.
+2. Press **Open workout** and pick one, then press it again and pick the other: the two are put together as if
+   picked at once (same file name, or the same workout name inside). Or pick both at once (Shift+click, or drag a box
+   around them from an empty spot in the list). The line under the buttons says what it loaded.
 
 Why both: the .fit is what your Garmin rides (each step a range in watts, 171–195 W, the step names, cadence 95–105);
 the .zwo has the coach's notes. TrainingPeaks' .zwo keeps only the middle of each range and turns the first and last
