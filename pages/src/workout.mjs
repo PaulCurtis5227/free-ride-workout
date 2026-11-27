@@ -18,6 +18,7 @@ import {buildPlan, parseZwo, positionAt, targetShown, cadenceText, atomLine, fmt
 import {WorkoutClock, StepPower, RollingPower, skipTarget, backTarget} from './clock.mjs';
 import {drawGraph, SPAN_S} from './graph.mjs';
 import {fitWorkout, combineWorkout, sameWorkoutFiles} from './fit-workout.mjs';
+import {StepCaller, Speaker} from './voice.mjs';
 
 export const CHANNEL = 'free-ride-workout/v1';
 const SESSION_KEY = 'free-ride-workout-session-v1';
@@ -31,6 +32,10 @@ export const SETTING_DEFAULTS = {
     colorAvg: true,      // the step average red under the range, yellow over it (0.5.0)
     colorPower: true,    // your power the same
     colorCadence: true,  // your cadence the same (was: the box orange 5 rpm off)
+    voiceCues: true,     // 0.7.0: each step said as it starts, a heads-up before the change, the end
+    voiceHeadsUpS: 10,   // seconds before a change for the heads-up; 0 = none
+    voiceNotes: true,    // the coach's notes read out as they show
+    voiceChime: true,    // a chime first: it cuts through music where a voice doesn't
     targetUnits: 'both', // targets in 'watts', 'pct' (of FTP: what the .zwo holds) or 'both' (watts big, percent small)
     // the look, as the Director Sportif's: see-through like Sauce's grid (mouse over shows the window), or a solid color
     themeOverride: 'transparent-dark',
@@ -106,6 +111,9 @@ export async function main() {
     let stepPower = new StepPower();
     let history = [];
     let showDesc = false;
+    const caller = new StepCaller();
+    const speaker = new Speaker();
+    const say = text => settings.voiceCues && speaker.say(text, {chime: settings.voiceChime !== false});
     const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel(CHANNEL) : null;
 
     const ftp = () => {
@@ -127,6 +135,7 @@ export async function main() {
         session = {...meta, workout, clock: clock.state(), power: stepPower.state(), history};
         saveSession(session);
         showDesc = !clock.started && !!plan.description;
+        caller.reset();
         render();
     }
 
@@ -221,7 +230,7 @@ export async function main() {
     }
 
     $('#start').addEventListener('click', () => {
-        if (!plan) return;
+        if (!plan || clock.elapsed(now()) >= plan.totalS) return;   // done: Back or Restart first
         const n = now();
         if (clock.running) clock.pause(n);
         else clock.start(n);
@@ -242,6 +251,7 @@ export async function main() {
         if (!plan || clock.running) return;
         clock.reset();
         stepPower.reset();
+        caller.reset();
         history = [];
         persist();
         render();
@@ -332,10 +342,21 @@ export async function main() {
     let lastPublish = 0;
     function render() {
         const root = document.documentElement;
+        // the end of the workout stops the clock (0.7.0; the user: "when the workout end things should auto stop")
+        if (plan && clock.running && clock.elapsed(now()) >= plan.totalS) {
+            const n = now();
+            clock.pause(n);
+            clock.seek(n, plan.totalS);
+            stepPower.gap();
+            persist();
+            say('Workout done.');
+        }
+        const finished = !!plan && clock.started && clock.elapsed(now()) >= plan.totalS;
         root.classList.toggle('has-plan', !!plan);
         root.classList.toggle('running', clock.running);
         root.classList.toggle('auto-paused', !clock.running && clock.autoPaused);
-        $('#start').textContent = clock.running ? 'Pause' : clock.started ? 'Resume' : 'Start';
+        $('#start').textContent = finished ? 'Done' : clock.running ? 'Pause' : clock.started ? 'Resume' : 'Start';
+        $('#start').disabled = finished;
         $('#desc').hidden = !(showDesc && plan && plan.description);
         $('#descText').textContent = plan ? plan.description : '';
         if (!plan) {
@@ -390,6 +411,9 @@ export async function main() {
         $('#sectionNote').textContent = sn || '';
         $('#sectionNote').hidden = !sn;
         paintGraph(t);
+        const line = caller.update(pos, {running: clock.running, ftpW: f, units: settings.targetUnits,
+                                         headsUpS: Number(settings.voiceHeadsUpS) || 0, notes: settings.voiceNotes !== false});
+        if (line) say(line);
 
         if (channel && n - lastPublish >= 1000) {
             lastPublish = n;

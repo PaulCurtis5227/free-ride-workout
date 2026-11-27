@@ -62,6 +62,22 @@
                     <key>Auto pause:</key>
                     <input type="checkbox" name="autoPause" checked/>
                 </label>
+                <label title="While the workout runs: each step said as it starts (&quot;Hard 3 of 9. 293 to 342 watts. 3 minutes&quot;), a heads-up before the change, &quot;Workout done&quot; at the end">
+                    <key>Voice cues:</key>
+                    <input type="checkbox" name="voiceCues" checked/>
+                </label>
+                <label title="Seconds before a step change for &quot;Next: Easy, 150 to 180 watts, in 10 seconds&quot; (only for steps long enough). 0 = no heads-up">
+                    <key>Heads-up (s):</key>
+                    <input type="number" name="voiceHeadsUpS" data-depends-on="voiceCues" min="0" max="60" step="1" value="10" style="--size: 4"/>
+                </label>
+                <label title="The coach's notes read out as they show">
+                    <key>Read the notes:</key>
+                    <input type="checkbox" name="voiceNotes" data-depends-on="voiceCues" checked/>
+                </label>
+                <label title="A two-tone chime before the words: it cuts through music where a voice doesn't">
+                    <key>Chime first:</key>
+                    <input type="checkbox" name="voiceChime" data-depends-on="voiceCues" checked/>
+                </label>
                 <label title="2 minutes back and 2 ahead: the targets, your power, the coach's notes">
                     <key>Graph:</key>
                     <input type="checkbox" name="showGraph" checked/>

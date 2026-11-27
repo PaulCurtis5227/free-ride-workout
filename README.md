@@ -17,6 +17,10 @@ workout; this shows it on screen, with more than the bike computer can. A [Sauce
 - A graph 2 minutes back and ahead, and what's next.
 - The numbers grow with the window's width.
 - Big buttons: Start / Pause (pause whichever of the two runs ahead to line them up), Back, Skip, −5 s / +5 s (to line up with your bike computer), Notes.
+- **Voice cues** (a setting, on): each step said as it starts ("Hard 3 of 9. 293 to 342 watts. 3 minutes. Cadence 95
+  to 105"; a step under 20 s: its name and target), a heads-up before the change ("Next: Easy 3 of 9, 150 to 180
+  watts, in 10 seconds"; the seconds a setting, 0 = none), the coach's notes read out, "Workout done". A chime first.
+- The workout's end stops the clock (Done); Back or Restart to ride on.
 - Auto pause when you stop; closing and reopening the window carries on where it was.
 
 **Getting the workout.** Zwift shows TrainingPeaks workouts under Custom › TrainingPeaks but keeps them inside the
