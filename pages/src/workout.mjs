@@ -243,7 +243,7 @@ export async function main() {
     $('#back').addEventListener('click', () => plan && seekTo(backTarget(plan, clock.elapsed(now())), true));
     $('#minus5').addEventListener('click', () => plan && seekTo(Math.max(0, clock.elapsed(now()) - 5), false));
     $('#plus5').addEventListener('click', () => plan && seekTo(Math.min(plan.totalS, clock.elapsed(now()) + 5), false));
-    $('#notes').addEventListener('click', () => {
+    $('#descToggle').addEventListener('click', () => {
         showDesc = !showDesc;
         render();
     });
@@ -357,7 +357,9 @@ export async function main() {
         root.classList.toggle('auto-paused', !clock.running && clock.autoPaused);
         $('#start').textContent = finished ? 'Done' : clock.running ? 'Pause' : clock.started ? 'Resume' : 'Start';
         $('#start').disabled = finished;
-        $('#desc').hidden = !(showDesc && plan && plan.description);
+        $('#desc').hidden = !(plan && plan.description);
+        $('#descText').hidden = !showDesc;
+        $('#descCaret').textContent = showDesc ? 'expand_less' : 'expand_more';
         $('#descText').textContent = plan ? plan.description : '';
         if (!plan) {
             $('#name').textContent = 'No workout loaded';
@@ -373,7 +375,7 @@ export async function main() {
             $('#label').textContent = 'Workout done';
             $('#left').textContent = '0:00';
             $('#section').textContent = '';
-            for (const id of ['#target', '#avg', '#cadNow', '#next']) $(id).textContent = '';
+            for (const id of ['#target', '#avg', '#avgSub', '#cadNow', '#next']) $(id).textContent = '';
             for (const id of ['#avgBox', '#powerBox', '#cadBox']) mark(id, null);
         } else {
             const a = pos.atom;
@@ -384,10 +386,11 @@ export async function main() {
             $('#section').textContent = b.kind === 'single' ? b.title :
                 `${b.title} ${b.parts > 2 ? `(${b.parts} parts)` : ''} · ${fmtTime(pos.blockLeftS)} left in the set`;
             const shown = targetShown(a, pos.frac, f, settings.targetUnits);
-            $('#target').textContent = shown.main;
+            // the target under your power (0.8.0; the user: "the target range should go under the power meter")
             // watts asked for but no FTP known yet: say so rather than show percent without a word
             const wantW = settings.targetUnits !== 'pct' && !(f > 0) && a.lowW == null && a.fromFrac != null && a.kind !== 'free' && a.kind !== 'max';
-            $('#targetSub').textContent = wantW ? 'no FTP: set it in settings' : shown.sub;
+            $('#target').textContent = wantW ? 'no FTP: set it in settings' :
+                shown.main ? `target ${shown.main}${shown.sub ? ` · ${shown.sub.replace(/ FTP$/, '')}` : ''}` : 'no target';
             const avg = stepPower.avg(a.i);
             $('#avg').textContent = avg != null ? `${avg}` : '–';
             const prev = a.i > 0 ? stepPower.avg(a.i - 1) : null;

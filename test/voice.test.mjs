@@ -35,7 +35,7 @@ test('a step said once as it starts, the heads-up once, the note once, nothing w
     assert.match(first, /Settle in/);
     assert.equal(c.update(positionAt(plan, 1), opts), null);
     assert.equal(c.update(positionAt(plan, 100), opts), null);
-    assert.match(c.update(positionAt(plan, 170.5), opts), /^Next: .*260 watts, in 10 seconds\.$/);
+    assert.equal(c.update(positionAt(plan, 170.5), opts), '260 watts, 15 seconds.', 'the next step: its power and length');
     assert.equal(c.update(positionAt(plan, 172), opts), null);
     assert.match(c.update(positionAt(plan, 180.2), opts), /260 watts/);
     assert.equal(c.update(positionAt(plan, 186), opts), null, 'a 15 s step: no heads-up');

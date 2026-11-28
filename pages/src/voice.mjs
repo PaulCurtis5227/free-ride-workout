@@ -8,12 +8,13 @@
  * speaks. Said while the workout runs:
  *   - each step as it starts: "Hard 3 of 9. 293 to 342 watts. 3 minutes. Cadence 95 to 105."
  *     (a step under SHORT_STEP_S: its name and target only);
- *   - a heads-up before the change, when the step is long enough: "Next: Easy 3 of 9, 150 to 180 watts, in 10 seconds";
+ *   - a heads-up before the change, when the step is long enough: the next step's power and length, "158 watts, 50
+ *     seconds" (0.8.0; the user: no name, no range: "how much power it is going to need, and how long it will be");
  *   - the coach's note as it shows (a setting);
  *   - "Workout done" at the end.
  * StepCaller is pure (positions in, words out) so it is tested headless; Speaker does the sound.
  */
-import {targetShown, cadenceText} from './plan.mjs';
+import {targetShown, cadenceText, watts} from './plan.mjs';
 
 export const SHORT_STEP_S = 20;        // shorter steps: just the name and the target (a 20 s / 10 s set would never stop talking)
 export const HEADS_UP_ROOM_S = 10;     // a heads-up only when the step runs this much longer than the heads-up
@@ -43,6 +44,17 @@ export function sayable(text) {
 }
 
 const spokenUnits = units => (units === 'pct' ? 'pct' : 'watts');
+
+/* The heads-up: the next step's one number (the middle of its range) and its length: "158 watts, 50 seconds". */
+export function headsUpWords(atom, ftpW, units) {
+    const dur = spokenDuration(atom.durS);
+    if (atom.kind === 'free') return `Free ride, ${dur}.`;
+    if (atom.kind === 'max') return `All out, ${dur}.`;
+    const w = atom.lowW != null && atom.highW != null ? Math.round((atom.lowW + atom.highW) / 2) : watts(atom.fromFrac, ftpW);
+    if (units !== 'pct' && w != null) return `${w} watts, ${dur}.`;
+    if (atom.fromFrac != null) return `${Math.round(atom.fromFrac * 100)} percent, ${dur}.`;
+    return `${dur}.`;
+}
 
 /* What a step is, aloud. */
 export function stepWords(atom, ftpW, units) {
@@ -86,8 +98,7 @@ export class StepCaller {
             this.headsUpFor = a.i;
             const nx = pos.next;
             const left = spokenDuration(Math.ceil(pos.leftS));
-            said.push(nx ? `Next: ${sayable(nx.label)}, ${sayable(targetShown(nx, nx.fromFrac, ftpW, spokenUnits(units)).main)}, in ${left}.` :
-                `Workout ends in ${left}.`);
+            said.push(nx ? headsUpWords(nx, ftpW, units) : `Workout ends in ${left}.`);
         }
         if (noteKey && noteKey !== this.noteKey && notes) said.push(pos.note.text);
         this.noteKey = noteKey;

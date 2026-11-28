@@ -6,20 +6,20 @@ workout; this shows it on screen, with more than the bike computer can. A [Sauce
 
 - **Where you are:** time left in the step, "On 3/9", or "3/5 · part 2/3" when the parts have no names (also for repeats of 3 or more parts,
   which Zwift's workout files spell out step by step), the set and the time left in it, the time left overall.
-- **What to ride:** the target as your Garmin has it (171–195 W, from the .fit), or from your FTP for a .zwo alone (ramps show where they are now), the step's average power and
+- **What to ride:** the target, under your power, as your Garmin has it (171–195 W, from the .fit), or from your FTP for a .zwo alone (ramps show where they are now), the step's average power and
   the last step's, your cadence with the step's cadence target under it. The step average, your power and your cadence (their 3 s averages; the numbers shown stay live) turn red under the step's range and yellow over it (each a setting; a .zwo alone has one number: ± 5% of FTP, ± 5 rpm).
 - **The coach's notes:** a step's note shows at its time and stays for that step (a repeat: its whole set) or until
-  the next note; Notes shows the whole description.
+  the next note; the whole description folds open under its caret (open before Start, folded once you ride).
 - **The steps rule.** Every number (sets, repeats, times, targets, cadence) comes from the workout's steps, which are
   what your Garmin runs. Descriptions are often copied from an older workout and not updated, so they can disagree
   ("8 times" over a set of 9). The description's paragraph for the section you're in ("WU:", "MS:", "Main set 2:",
   "CD:") can be shown under the step (settings: Description under the step), off by default.
 - A graph 2 minutes back and ahead, and what's next.
 - The numbers grow with the window's width.
-- Big buttons: Start / Pause (pause whichever of the two runs ahead to line them up), Back, Skip, −5 s / +5 s (to line up with your bike computer), Notes.
+- Big buttons: Start / Pause (pause whichever of the two runs ahead to line them up), Back, Skip; arrows on the time left add or take off 5 s (to line up with your bike computer).
 - **Voice cues** (a setting, on): each step said as it starts ("Hard 3 of 9. 293 to 342 watts. 3 minutes. Cadence 95
-  to 105"; a step under 20 s: its name and target), a heads-up before the change ("Next: Easy 3 of 9, 150 to 180
-  watts, in 10 seconds"; the seconds a setting, 0 = none), the coach's notes read out, "Workout done". A chime first.
+  to 105"; a step under 20 s: its name and target), a heads-up 10 s before the change with the next step's power and
+  length ("158 watts, 50 seconds"; the seconds a setting, 0 = none), the coach's notes read out, "Workout done". A chime first.
 - The workout's end stops the clock (Done); Back or Restart to ride on.
 - Auto pause when you stop; closing and reopening the window carries on where it was.
 

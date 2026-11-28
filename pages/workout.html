@@ -55,26 +55,33 @@
                     <div id="label" class="label"></div>
                     <div id="section" class="section"></div>
                 </div>
-                <div id="left" class="left"></div>
+                <!-- ±5 s as arrows on the time left (0.8.0; the user): up = 5 s more left, down = 5 s less -->
+                <div class="left-wrap">
+                    <div id="left" class="left"></div>
+                    <div class="nudge">
+                        <button id="minus5" title="5 s more left in the step (5 s back), to line up with the Garmin"><ms>keyboard_arrow_up</ms></button>
+                        <button id="plus5" title="5 s less left in the step (5 s on), to line up with the Garmin"><ms>keyboard_arrow_down</ms></button>
+                    </div>
+                </div>
             </div>
             <div class="row nums">
-                <div class="num target"><key>Target</key><b id="target"></b><small id="targetSub"></small></div>
                 <div class="num" id="avgBox"><key>Step avg</key><b id="avg"></b><small id="avgSub"></small></div>
-                <div class="num" id="powerBox"><key>Power</key><b id="power"></b><small>&nbsp;</small></div>
+                <div class="num power" id="powerBox"><key>Power</key><b id="power"></b><small id="target"></small></div>
                 <div class="num cad" id="cadBox"><key>Cadence</key><b id="cad"></b><small id="cadNow"></small></div>
             </div>
             <div id="note" class="note" hidden></div>
             <div id="sectionNote" class="section-note" hidden></div>
             <canvas id="graph"></canvas>
             <div id="next" class="next"></div>
-            <div id="desc" class="desc" hidden><div class="desc-title">Coach's notes</div><div id="descText"></div></div>
+            <!-- the workout's description, folded by a caret (0.8.0; was the Notes button): open before Start, folded once riding -->
+            <div id="desc" class="desc" hidden>
+                <button id="descToggle" class="desc-title" title="Show or hide the workout's description"><ms id="descCaret">expand_more</ms>Coach's notes</button>
+                <div id="descText"></div>
+            </div>
             <div class="controls">
                 <button id="start" class="primary">Start</button>
                 <button id="back" title="This step again (the step before within 5 s of its start)">Back</button>
                 <button id="skip" title="To the next step">Skip</button>
-                <button id="minus5" class="small" title="5 s back, to line up with the Garmin">−5 s</button>
-                <button id="plus5" class="small" title="5 s on, to line up with the Garmin">+5 s</button>
-                <button id="notes" class="small" title="The workout's description">Notes</button>
             </div>
         </div>
     </body>

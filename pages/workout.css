@@ -127,6 +127,25 @@ button {
     line-height: 1;
 }
 
+.left-wrap {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+}
+
+/* ±5 s: two arrows stacked beside the time left, as tall as it */
+.nudge {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+}
+
+.nudge button {
+    font-size: max(1rem, calc(3.5cqi * var(--grow)));
+    padding: 0 0.25em;
+    line-height: 1;
+}
+
 .head .left.soon {
     color: rgb(255 204 63);
 }
@@ -167,19 +186,17 @@ html[data-theme="transparent-light"] .num {
     text-overflow: ellipsis;
 }
 
-/* the target's range is the longest text: a wider box, a smaller number */
-.num.target {
+/* the target's range sits under your power: the longest small line, a wider box */
+.num.power {
     flex-grow: 1.5;
-}
-
-.num.target b {
-    font-size: max(1.6rem, calc(5.2cqi * var(--grow)));
 }
 
 .num small {
     font-size: max(0.75rem, calc(2.6cqi * var(--grow)));
     opacity: 0.75;
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 /* out of the step's range (settings: Color …; 0.5.0; the user: "Red under, yellow over"), the number and its box */
@@ -239,9 +256,27 @@ html[data-theme="transparent-light"] .num {
     padding: 0.4rem 0.5rem;
 }
 
+/* a caret line, not a button look: click to fold or open */
 .desc-title {
+    display: flex;
+    align-items: center;
+    gap: 0.2em;
+    width: 100%;
+    font: inherit;
     font-weight: 600;
-    margin-bottom: 0.2rem;
+    color: inherit;
+    background: none;
+    border: 0;
+    padding: 0;
+    text-align: left;
+}
+
+.desc-title ms {
+    font-size: 1.3em;
+}
+
+#descText {
+    margin-top: 0.2rem;
 }
 
 .controls {
