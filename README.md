@@ -21,7 +21,7 @@ workout; this shows it on screen, with more than the bike computer can. A [Sauce
   to 105"; a step under 20 s: its name and target), a heads-up 10 s before the change with the next step's power and
   length ("158 watts, 50 seconds"; the seconds a setting, 0 = none), the coach's notes read out, "Workout done". A chime first.
 - The workout's end stops the clock (Done); Back or Restart to ride on.
-- Auto pause when you stop; closing and reopening the window carries on where it was.
+- Auto pause when you stop (or Zwift sends nothing for 5 s); closing and reopening the window carries on where it was.
 
 **Getting the workout.** Zwift shows TrainingPeaks workouts under Custom › TrainingPeaks but keeps them inside the
 game, where Sauce can't read them. So:

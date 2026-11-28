@@ -23,6 +23,7 @@ import {StepCaller, Speaker} from './voice.mjs';
 export const CHANNEL = 'free-ride-workout/v1';
 const SESSION_KEY = 'free-ride-workout-session-v1';
 const HISTORY_S = SPAN_S + 10;
+const NO_DATA_PAUSE_S = 5;
 
 export const SETTING_DEFAULTS = {
     ftpW: '',            // empty = Zwift's FTP (Sauce's athlete data)
@@ -381,6 +382,13 @@ export async function main() {
             stepPower.gap();
             persist();
             say('Workout done.');
+        }
+        // auto pause with no data (0.10.0; the user: "Why wouldn't it pause when I am not connected to zwift?"): no
+        // state from Zwift for NO_DATA_PAUSE_S = stopped, paused back at the last state; riding again resumes it
+        if (plan && clock.running && settings.autoPause && now() - live.lastAt > NO_DATA_PAUSE_S * 1000) {
+            clock.pause(Math.max(live.lastAt, 0), true);
+            stepPower.gap();
+            persist();
         }
         const finished = !!plan && clock.started && clock.elapsed(now()) >= plan.totalS;
         root.classList.toggle('has-plan', !!plan);

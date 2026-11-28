@@ -165,7 +165,7 @@ button {
 
 .num {
     flex: 0 1 auto;
-    min-width: max(4.5rem, calc(17cqi * var(--grow)));   /* 3 digits: the boxes don't jump as numbers change */
+    min-width: max(4.5rem, calc(22cqi * var(--grow)));   /* 3 digits: the boxes don't jump as numbers change */
     display: flex;
     flex-direction: column;
     background: #0003;
@@ -186,8 +186,9 @@ html[data-theme="transparent-light"] .num {
     opacity: 0.65;
 }
 
+/* as big as the time left (0.10.0; the user: "the same size as the count down timer text") */
 .num b {
-    font-size: max(1.6rem, calc(9cqi * var(--grow)));
+    font-size: max(2.8rem, calc(13cqi * var(--grow)));
     font-variant-numeric: tabular-nums;
     line-height: 1.1;
     white-space: nowrap;
@@ -197,7 +198,7 @@ html[data-theme="transparent-light"] .num {
 
 /* the target's range sits under your power: the longest small line, a wider box */
 .num.power {
-    min-width: max(6rem, calc(24cqi * var(--grow)));
+    min-width: max(6rem, calc(26cqi * var(--grow)));
 }
 
 .num small {
