@@ -104,8 +104,15 @@ button {
     white-space: nowrap;
 }
 
+/* the time left in the middle of the window (0.9.0), the step's name to its left, the ±5 s arrows to its right */
+.row.head {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 0.5rem;
+}
+
 .head .where {
-    flex: 1;
     min-width: 0;
 }
 
@@ -128,13 +135,12 @@ button {
 }
 
 .left-wrap {
-    display: flex;
-    align-items: center;
-    gap: 0.3rem;
+    display: contents;
 }
 
 /* ±5 s: two arrows stacked beside the time left, as tall as it */
 .nudge {
+    justify-self: start;
     display: flex;
     flex-direction: column;
     gap: 0.2rem;
@@ -150,13 +156,16 @@ button {
     color: rgb(255 204 63);
 }
 
-.nums {
+/* the three close together in the middle, not spread over the width (0.9.0) */
+.row.nums {
     align-items: stretch;
+    justify-content: center;
+    gap: 0.3rem;
 }
 
 .num {
-    flex: 1 1 0;
-    min-width: 0;
+    flex: 0 1 auto;
+    min-width: max(4.5rem, calc(17cqi * var(--grow)));   /* 3 digits: the boxes don't jump as numbers change */
     display: flex;
     flex-direction: column;
     background: #0003;
@@ -188,7 +197,7 @@ html[data-theme="transparent-light"] .num {
 
 /* the target's range sits under your power: the longest small line, a wider box */
 .num.power {
-    flex-grow: 1.5;
+    min-width: max(6rem, calc(24cqi * var(--grow)));
 }
 
 .num small {
@@ -247,13 +256,20 @@ html[data-theme="transparent-light"] .num {
     opacity: 0.85;
 }
 
+/* folded: one plain line, no box (0.9.0; the markup's own line breaks showed as blank lines under pre-wrap) */
 .desc {
     font-size: 0.9rem;
     line-height: 1.3;
-    white-space: pre-wrap;
+}
+
+.desc.open {
     background: rgb(255 255 255 / 0.06);
     border-radius: 0.4rem;
-    padding: 0.4rem 0.5rem;
+    padding: 0.3rem 0.5rem;
+}
+
+#descText {
+    white-space: pre-wrap;
 }
 
 /* a caret line, not a button look: click to fold or open */
@@ -275,14 +291,19 @@ html[data-theme="transparent-light"] .num {
     font-size: 1.3em;
 }
 
-#descText {
+.desc.open #descText {
     margin-top: 0.2rem;
 }
 
 .controls {
     display: flex;
     gap: 0.4rem;
-    margin-top: auto;
+}
+
+/* measuring the window's height to fit (workout.mjs fitHeight): the content at its own height */
+html.measuring #app {
+    flex: none;
+    overflow: visible;
 }
 
 .controls button {

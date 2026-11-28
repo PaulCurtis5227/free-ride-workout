@@ -3,7 +3,7 @@
     "id": "free-ride-workout",
     "name": "Free Ride Workout",
     "description": "Ride your workout as a free ride: any route, your own gears, no erg, with your bike computer running it too. On screen: time left in the step, where you are in a set of intervals (On 3/9), the target from your FTP, the step's average power, the cadence target and the coach's notes, which stay up until the next one. Reads the workout you download from TrainingPeaks: the .fit (your Garmin's targets) and the .zwo (the coach's notes).",
-    "version": "0.8.0",
+    "version": "0.9.0",
     "author": "PaulCurtis5227",
     "web_root": "pages",
     "windows": [

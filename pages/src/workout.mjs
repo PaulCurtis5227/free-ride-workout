@@ -42,6 +42,7 @@ export const SETTING_DEFAULTS = {
     solidBackground: false,
     backgroundColor: '#00ff00',
     textScale: 100,      // percent (0.1.x kept a factor: 1 = 100%)
+    fitHeight: true,     // 0.9.0: the window's height follows what's shown (the buttons at the top go when riding)
 };
 
 /* Text size in percent; a 0.1.x factor (0.6–2) read as one. */
@@ -339,6 +340,36 @@ export async function main() {
         drawGraph(ctx, {w, h, plan, t, history, ftpW: plan.ftpW || ftp()});
     }
 
+    /*
+     * The window's height fitted to what it shows (0.9.0; the user: Start hid the buttons at the top "but does not
+     * reclaim the space"): fitted when the layout changes (Start / Pause, the description, a note, the graph, the
+     * width), only taller while riding (a note that goes doesn't make the window jump), your width kept. Not while the
+     * title bar is down.
+     */
+    let fitKey = null, fitH = null, fitRunning = null;
+    function fitHeight() {
+        if (settings.fitHeight === false || !window.isElectron) return;
+        const doc = document.documentElement;
+        if (doc.classList.contains('settings-mode')) return;
+        const key = [clock.running, !!plan, showDesc, !$('#desc').hidden, !$('#note').hidden, !$('#sectionNote').hidden,
+                     $('#info').textContent !== '', settings.showGraph, settings.textScale, Math.round(window.innerWidth / 8)].join('|');
+        if (key === fitKey) return;
+        fitKey = key;
+        doc.classList.add('measuring');
+        const app = $('#app');
+        const h = app.getBoundingClientRect().bottom + parseFloat(getComputedStyle(doc).paddingBottom || 0);
+        doc.classList.remove('measuring');
+        const zoom = window.innerWidth > 0 && window.outerWidth > 0 ? window.outerWidth / window.innerWidth : 1;
+        let want = Math.ceil(h * zoom);
+        // riding on (not just started): only taller
+        if (clock.running && fitRunning === true && fitH && want < fitH) want = fitH;
+        fitRunning = clock.running;
+        if (fitH && Math.abs(want - window.outerHeight) < 2) return;
+        fitH = want;
+        Promise.resolve().then(() => Common.rpc.resizeOwnWindow(window.outerWidth, want, {constrainToDisplay: true}))
+            .catch(e => console.warn('window resize failed', e));
+    }
+
     let lastPublish = 0;
     function render() {
         const root = document.documentElement;
@@ -359,6 +390,7 @@ export async function main() {
         $('#start').disabled = finished;
         $('#desc').hidden = !(plan && plan.description);
         $('#descText').hidden = !showDesc;
+        $('#desc').classList.toggle('open', showDesc);
         $('#descCaret').textContent = showDesc ? 'expand_less' : 'expand_more';
         $('#descText').textContent = plan ? plan.description : '';
         if (!plan) {
@@ -414,6 +446,7 @@ export async function main() {
         $('#sectionNote').textContent = sn || '';
         $('#sectionNote').hidden = !sn;
         paintGraph(t);
+        fitHeight();
         const line = caller.update(pos, {running: clock.running, ftpW: f, units: settings.targetUnits,
                                          headsUpS: Number(settings.voiceHeadsUpS) || 0, notes: settings.voiceNotes !== false});
         if (line) say(line);
