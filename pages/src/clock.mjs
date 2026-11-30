@@ -99,7 +99,9 @@ export function backTarget(plan, t) {
 
 /*
  * Average power per step (by atom index), time-weighted: each power sample counts for the seconds since the last
- * one, at most MAX_GAP_S (a stall in the data is not an interval's power).
+ * one, at most MAX_GAP_S (a stall in the data is not an interval's power). Also each step's peak power and cadence
+ * (0.11.0; the user: "With short steps for sprint jumps I never know how I did"): the highest single sample, about
+ * one a second from Zwift, the Garmin's max.
  */
 export const MAX_GAP_S = 3;
 
@@ -114,13 +116,24 @@ export class StepPower {
     }
 
     /* A sample while the clock runs, credited to the step the clock is in. */
-    add(nowMs, atomIdx, watts) {
+    add(nowMs, atomIdx, watts, cadence = null) {
         const dt = this._lastMs == null ? 0 : Math.min(MAX_GAP_S, (nowMs - this._lastMs) / 1000);
         this._lastMs = nowMs;
-        if (atomIdx < 0 || !Number.isFinite(watts) || dt <= 0) return;
+        if (atomIdx < 0) return;
+        const okW = Number.isFinite(watts), okC = Number.isFinite(cadence);
+        if (!okW && !okC) return;
         const s = this.steps[atomIdx] ||= {j: 0, s: 0};
+        if (okW && (s.pw == null || watts > s.pw)) s.pw = Math.round(watts);
+        if (okC && (s.pc == null || cadence > s.pc)) s.pc = Math.round(cadence);
+        if (!okW || dt <= 0) return;
         s.j += watts * dt;
         s.s += dt;
+    }
+
+    /* A step's peaks so far: {w, c} (either may be null), or null before any sample. */
+    peak(atomIdx) {
+        const s = this.steps[atomIdx];
+        return s && (s.pw != null || s.pc != null) ? {w: s.pw ?? null, c: s.pc ?? null} : null;
     }
 
     /* The clock stopped: the next sample starts a fresh interval of time. */

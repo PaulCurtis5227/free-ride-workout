@@ -36,7 +36,8 @@ export const SETTING_DEFAULTS = {
     voiceCues: true,     // 0.7.0: each step said as it starts, a heads-up before the change, the end
     voiceHeadsUpS: 10,   // seconds before a change for the heads-up; 0 = none
     voiceNotes: true,    // the coach's notes read out as they show
-    voiceChime: true,    // a chime first: it cuts through music where a voice doesn't
+    voiceChime: true,
+    voicePeaks: true,    // 0.11.0: after a step under 30 s (a sprint jump), its peak power and cadence said    // a chime first: it cuts through music where a voice doesn't
     targetUnits: 'both', // targets in 'watts', 'pct' (of FTP: what the .zwo holds) or 'both' (watts big, percent small)
     // the look, as the Director Sportif's: see-through like Sauce's grid (mouse over shows the window), or a solid color
     themeOverride: 'transparent-dark',
@@ -311,7 +312,7 @@ export async function main() {
         if (clock.running) {
             const t = clock.elapsed(n);
             const pos = positionAt(plan, t);
-            if (!pos.done && pos.atom) stepPower.add(n, pos.atom.i, live.power);
+            if (!pos.done && pos.atom) stepPower.add(n, pos.atom.i, live.power, live.cadence);
             if (live.power != null) history.push({t, w: live.power});
             while (history.length && history[0].t < t - HISTORY_S) history.shift();
         }
@@ -415,7 +416,7 @@ export async function main() {
             $('#label').textContent = 'Workout done';
             $('#left').textContent = '0:00';
             $('#section').textContent = '';
-            for (const id of ['#target', '#avg', '#avgSub', '#cadNow', '#next']) $(id).textContent = '';
+            for (const id of ['#target', '#avg', '#avgSub', '#cadNow', '#powerMax', '#cadMax', '#next']) $(id).textContent = '';
             for (const id of ['#avgBox', '#powerBox', '#cadBox']) mark(id, null);
         } else {
             const a = pos.atom;
@@ -437,6 +438,14 @@ export async function main() {
             $('#avgSub').textContent = prev != null ? `last ${prev}` : '';
             // your cadence big, the step's target under it (0.6.0; the user: the field was blank with no target)
             $('#cadNow').textContent = a.cadence ? `target ${cadenceText(a.cadence)}` : 'no target';
+            // peaks, this step's so far and the last step's (0.11.0)
+            const pk = stepPower.peak(a.i), pkLast = a.i > 0 ? stepPower.peak(a.i - 1) : null;
+            const maxLine = k => {
+                const parts = [pk?.[k] != null ? `${pk[k]} now` : '', pkLast?.[k] != null ? `${pkLast[k]} last` : ''].filter(Boolean);
+                return parts.length ? `max ${parts.join(' · ')}` : '';
+            };
+            $('#powerMax').textContent = maxLine('w');
+            $('#cadMax').textContent = maxLine('c');
             // out of range (0.5.0, a setting each): red under, yellow over; only while the workout runs
             const pr = powerRange(a, pos.frac, plan.ftpW || f);
             const fresh = n - live.lastAt < 5000;
@@ -456,7 +465,8 @@ export async function main() {
         paintGraph(t);
         fitHeight();
         const line = caller.update(pos, {running: clock.running, ftpW: f, units: settings.targetUnits,
-                                         headsUpS: Number(settings.voiceHeadsUpS) || 0, notes: settings.voiceNotes !== false});
+                                         headsUpS: Number(settings.voiceHeadsUpS) || 0, notes: settings.voiceNotes !== false,
+                                         peaks: settings.voicePeaks !== false, peakOf: i => stepPower.peak(i)});
         if (line) say(line);
 
         if (channel && n - lastPublish >= 1000) {

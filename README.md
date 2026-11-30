@@ -20,6 +20,8 @@ workout; this shows it on screen, with more than the bike computer can. A [Sauce
 - **Voice cues** (a setting, on): each step said as it starts ("Hard 3 of 9. 293 to 342 watts. 3 minutes. Cadence 95
   to 105"; a step under 20 s: its name and target), a heads-up 10 s before the change with the next step's power and
   length ("158 watts, 50 seconds"; the seconds a setting, 0 = none), the coach's notes read out, "Workout done". A chime first.
+- **Peaks:** under Power and Cadence, the step's peak so far and the last step's ("max 640 now · 812 last"); after a
+  step under 30 s (a sprint jump) the voice says its peak ("812 watts, cadence 124") before the next step (a setting).
 - The workout's end stops the clock (Done); Back or Restart to ride on.
 - Auto pause when you stop (or Zwift sends nothing for 5 s); closing and reopening the window carries on where it was.
 

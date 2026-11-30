@@ -11,13 +11,15 @@
  *   - a heads-up before the change, when the step is long enough: the next step's power and length, "158 watts, 50
  *     seconds" (0.8.0; the user: no name, no range: "how much power it is going to need, and how long it will be");
  *   - the coach's note as it shows (a setting);
+ *   - after a step under PEAK_STEP_S, its peak: "812 watts, cadence 124" (0.11.0, a setting), before the next step;
  *   - "Workout done" at the end.
  * StepCaller is pure (positions in, words out) so it is tested headless; Speaker does the sound.
  */
 import {targetShown, cadenceText, watts} from './plan.mjs';
 
 export const SHORT_STEP_S = 20;        // shorter steps: just the name and the target (a 20 s / 10 s set would never stop talking)
-export const HEADS_UP_ROOM_S = 10;     // a heads-up only when the step runs this much longer than the heads-up
+export const HEADS_UP_ROOM_S = 10;
+export const PEAK_STEP_S = 30;         // a step shorter than this (a sprint jump): its peak said as the next one starts     // a heads-up only when the step runs this much longer than the heads-up
 export const CHIME = {tones: [880, 1320], toneMs: 140, gapMs: 30, gain: 0.8, speakAfterMs: 380};
 
 /* A duration read aloud: "3 minutes", "1 minute 30", "45 seconds". */
@@ -68,6 +70,13 @@ export function stepWords(atom, ftpW, units) {
     return parts.filter(Boolean).join('. ') + '.';
 }
 
+/* A short step's peak, aloud: "812 watts, cadence 124." */
+export function peakWords(peak) {
+    if (!peak) return '';
+    const parts = [peak.w != null ? `${peak.w} watts` : '', peak.c != null ? `cadence ${peak.c}` : ''].filter(Boolean);
+    return parts.length ? `${parts.join(', ')}.` : '';
+}
+
 /*
  * Words to say for a position (positionAt) while the workout runs. update() returns one line (several cues at once
  * are joined, so none cuts off another) or null. Paused: nothing said, but what it has seen is kept, so Resume
@@ -76,11 +85,12 @@ export function stepWords(atom, ftpW, units) {
 export class StepCaller {
     constructor() {
         this.atomI = null;
+        this.atomDurS = null;
         this.headsUpFor = null;
         this.noteKey = null;
     }
 
-    update(pos, {running, ftpW, units, headsUpS = 10, notes = true} = {}) {
+    update(pos, {running, ftpW, units, headsUpS = 10, notes = true, peaks = false, peakOf = null} = {}) {
         if (!pos || pos.done || !pos.atom) return null;
         const a = pos.atom;
         const said = [];
@@ -89,7 +99,13 @@ export class StepCaller {
             return null;
         }
         if (a.i !== this.atomI) {
+            // a short step just ridden through (not a jump back or ahead): how it went, first
+            if (peaks && peakOf && this.atomI != null && a.i === this.atomI + 1 && this.atomDurS < PEAK_STEP_S) {
+                const w = peakWords(peakOf(this.atomI));
+                if (w) said.push(w);
+            }
             this.atomI = a.i;
+            this.atomDurS = a.durS;
             said.push(stepWords(a, ftpW, units));
             // a heads-up never comes after the change it announced
             this.headsUpFor = pos.leftS <= headsUpS ? a.i : null;
@@ -108,6 +124,7 @@ export class StepCaller {
     /* Forget what was said (a new workout, Restart): the step running next is said again. */
     reset() {
         this.atomI = null;
+        this.atomDurS = null;
         this.headsUpFor = null;
         this.noteKey = null;
     }

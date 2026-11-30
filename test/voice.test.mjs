@@ -45,3 +45,25 @@ test('a step said once as it starts, the heads-up once, the note once, nothing w
     assert.match(c.update(positionAt(plan, plan.totalS - 9.5), opts), /^Workout ends in 10 seconds.$/);
     assert.equal(c.update(positionAt(plan, plan.totalS), opts), null, 'done: workout.mjs says it');
 });
+
+test('a short step\'s peak said as the next one starts; peaks kept per step', async () => {
+    const {StepPower} = await import('../pages/src/clock.mjs');
+    const sp = new StepPower();
+    sp.add(0, 1, 300, 95);
+    sp.add(1000, 1, 812, 124);
+    sp.add(2000, 1, 640, 118);
+    sp.add(3000, 1, null, 110);
+    assert.deepEqual(sp.peak(1), {w: 812, c: 124});
+    assert.equal(sp.avg(1), Math.round((812 + 640) / 2), 'the average as before');
+    assert.equal(sp.peak(2), null);
+    const restored = new StepPower(JSON.parse(JSON.stringify(sp.state())));
+    assert.deepEqual(restored.peak(1), {w: 812, c: 124}, 'kept over a window reopen');
+
+    const plan = buildPlan(parseZwo(ZWO));
+    const c = new StepCaller();
+    const opts = {running: true, ftpW: 200, units: 'watts', headsUpS: 10, peaks: true, peakOf: () => ({w: 812, c: 124})};
+    c.update(positionAt(plan, 0), opts);
+    assert.doesNotMatch(c.update(positionAt(plan, 180.2), opts), /812/, 'after a 3-minute step: no peak');
+    assert.match(c.update(positionAt(plan, 195.2), opts), /^812 watts, cadence 124\. /, 'after a 15 s jump');
+    assert.doesNotMatch(c.update(positionAt(plan, 205.2), {...opts, peaks: false}), /812/, 'the setting off');
+});
