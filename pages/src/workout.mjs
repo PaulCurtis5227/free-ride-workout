@@ -28,7 +28,7 @@ const PAIR_WITHIN_MIN = 30;   // the .fit and .zwo opened one after the other: w
 
 export const SETTING_DEFAULTS = {
     ftpW: '',            // empty = Zwift's FTP (Sauce's athlete data)
-    autoPause: true,
+    autoPause: false,    // 0.12.0 (the user, 2026-12-10: "The garmin keeps going no matter what"): off, so the two stay together
     showGraph: true,
     showDescriptionNotes: false,   // the description is often stale (copied from an older workout): the steps rule
     colorAvg: true,      // the step average red under the range, yellow over it (0.5.0)
@@ -60,6 +60,11 @@ function applyDefaults() {
     for (const [k, v] of Object.entries(SETTING_DEFAULTS)) Common.settingsStore.get(k, v);
     const s = Common.settingsStore.get();
     if (Number(s.textScale) > 0 && Number(s.textScale) <= 3) Common.settingsStore.set('textScale', textPercent(s.textScale));
+    // 0.12.0: auto pause off once for everyone (it was on by default; a stored true would keep it on), yours to turn on again
+    if (!s.autoPauseOff012) {
+        Common.settingsStore.set('autoPause', false);
+        Common.settingsStore.set('autoPauseOff012', true);
+    }
     // Sauce read the theme before the default above was written
     if (s.themeOverride) document.documentElement.dataset.theme = s.themeOverride;
 }

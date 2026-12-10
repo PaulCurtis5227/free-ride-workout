@@ -23,7 +23,7 @@ workout; this shows it on screen, with more than the bike computer can. A [Sauce
 - **Peaks:** under Power and Cadence, the step's peak so far and the last step's ("max 640 now · 812 last"); after a
   step under 30 s (a sprint jump) the voice says its peak ("812 watts, cadence 124") before the next step (a setting).
 - The workout's end stops the clock (Done); Back or Restart to ride on.
-- Auto pause when you stop (or Zwift sends nothing for 5 s); closing and reopening the window carries on where it was.
+- Runs on like your Garmin: no auto pause unless you turn it on (then it pauses when you stop, or Zwift sends nothing for 5 s); closing and reopening the window carries on where it was.
 
 **Getting the workout.** Zwift shows TrainingPeaks workouts under Custom › TrainingPeaks but keeps them inside the
 game, where Sauce can't read them. So:
