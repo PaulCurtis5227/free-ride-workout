@@ -31,7 +31,7 @@ game, where Sauce can't read them. So:
 1. Just before the ride: in TrainingPeaks, open the workout and download it as a **.fit** and as a **.zwo** (they
    land in Downloads, as usual, with the same name). The plan can change, so download on the day.
 2. Press **Open workout** and pick one, then press it again and pick the other: the two are put together as if
-   picked at once (same file name, or the same workout name inside). Or pick both at once (Shift+click, or drag a box
+   picked at once (same file name, or the same workout name inside; within 30 minutes). Opening a workout starts it from the beginning. Or pick both at once (Shift+click, or drag a box
    around them from an empty spot in the list). The line under the buttons says what it loaded.
 
 Why both: the .fit is what your Garmin rides (each step a range in watts, 171–195 W, the step names, cadence 95–105);

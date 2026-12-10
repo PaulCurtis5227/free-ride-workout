@@ -24,6 +24,7 @@ export const CHANNEL = 'free-ride-workout/v1';
 const SESSION_KEY = 'free-ride-workout-session-v1';
 const HISTORY_S = SPAN_S + 10;
 const NO_DATA_PAUSE_S = 5;
+const PAIR_WITHIN_MIN = 30;   // the .fit and .zwo opened one after the other: within this long
 
 export const SETTING_DEFAULTS = {
     ftpW: '',            // empty = Zwift's FTP (Sauce's athlete data)
@@ -185,7 +186,8 @@ export async function main() {
             let fit = fitFile ? fitWorkout(new Uint8Array(await fitFile.arrayBuffer())) : null;
             let fitName = fitFile?.name ?? null, zwoName = zwoFile?.name ?? null;
             // one file now and the other half opened before (0.6.0): the two together, as if picked at once
-            const p = session?.parts;
+            // only a half opened within PAIR_WITHIN_MIN (0.11.1: yesterday's .zwo paired with today's .fit of the same name)
+            const p = session?.parts && Date.now() - (session.parts.at || 0) < PAIR_WITHIN_MIN * 60000 ? session.parts : null;
             let paired = false;
             if (p && !fit && zwo && p.fit && sameWorkoutFiles(p.fitName, zwoName, p.fit.name, zwo.name)) {
                 fit = p.fit;
@@ -199,12 +201,11 @@ export async function main() {
             const zwoPlan = zwo ? buildPlan(zwo) : null;
             const {workout, from, warnings} = combineWorkout({fit, zwo, zwoPlan, ftpW: ftp()});
             const both = [fitName, zwoName].filter(Boolean);
-            const parts = {fit, fitName, zwo, zwoName};
+            const parts = {fit, fitName, zwo, zwoName, at: Date.now()};
             const meta = {key: `file:${both.join('+')}`, label: both.join(' + '), source: 'file', parts};
-            // the other half added to a workout already under way: the clock and your power carry on
-            const keep = paired && clock.started ? {clock: clock.state(), history,
-                power: buildPlan(JSON.parse(JSON.stringify(workout))).atoms.length === plan?.atoms.length ? stepPower.state() : undefined} : null;
-            useWorkout(workout, meta, keep);
+            // a file opened = the workout from its start (0.11.1; the user: "Reloading file should automatically start at
+            // the beginning"): the clock carried over from the other half kept yesterday's finished ride
+            useWorkout(workout, meta);
             const what = from === 'both' ? "from the .fit (targets as on your Garmin) and the .zwo (the coach's notes)" :
                 from === 'fit' ? `from ${fitName}: no coach's notes yet (open the .zwo too to add them)` :
                 `from ${zwoName}: targets are TrainingPeaks' middle values, no ranges yet (open the .fit too for your Garmin's)`;
@@ -316,7 +317,8 @@ export async function main() {
             if (live.power != null) history.push({t, w: live.power});
             while (history.length && history[0].t < t - HISTORY_S) history.shift();
         }
-    });
+    }, {persistent: true});   // 0.11.2: Sauce suspends a hidden window's subscriptions (Hide all windows, minimize), so
+                              // no data for 5 s auto-paused the clock and the hidden time was lost (the user, 2026-12-10)
 
     Common.settingsStore.addEventListener('set', () => {
         settings = Common.settingsStore.get();
