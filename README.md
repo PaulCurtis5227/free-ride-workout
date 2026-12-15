@@ -31,8 +31,13 @@ come from Zwift's servers through Sauce's own Zwift login (Sauce's settings), so
 workout service is not a published API: Zwift can change it at any time, and if a list or a workout reads wrong,
 press **Save raw** and send the file (it holds Zwift's replies).
 
-**Your coach's workout.** Zwift shows TrainingPeaks workouts under Custom › TrainingPeaks but keeps them inside the
-game, where Sauce can't read them. So:
+> **TrainingPeaks workouts are not in this list.** In Zwift they show under Custom › TrainingPeaks, but that folder
+> comes back empty to Sauce (the game keeps those workouts to itself), so they never appear under **Zwift workouts**.
+> Download them from TrainingPeaks and open them yourself, as below. Other training apps that sync workouts into
+> Zwift's Custom folders (Today's Plan, for example) probably work the same way: if their folder is missing from the
+> list, download the workout from that app as a .zwo.
+
+**Your coach's workout from TrainingPeaks: download it and open it.**
 
 1. Just before the ride: in TrainingPeaks, open the workout and download it as a **.fit** and as a **.zwo** (they
    land in Downloads, as usual, with the same name). The plan can change, so download on the day.
