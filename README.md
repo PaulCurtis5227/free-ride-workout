@@ -72,4 +72,6 @@ background for OBS.
 
 To update: quit Sauce, replace the `free-ride-workout` folder with the new one, and start Sauce again.
 
+What's new in each release, and in our other mods: [caffecter.com/news.html](https://www.caffecter.com/news.html).
+
 Install for development: `npm run dev-link` (a junction into SauceMods), restart Sauce, enable it in Settings › Mods.
