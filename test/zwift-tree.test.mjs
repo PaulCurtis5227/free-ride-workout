@@ -30,7 +30,7 @@ test('a folder holds a list or says so; anything else is a workout', () => {
     const w = nodeOf({id: 7, name: 'The Gorby', durationInSeconds: 3900, type: 'WORKOUT'});
     assert.equal(w.kind, 'workout');
     assert.equal(nodeText(w), 'The Gorby · 65 min');
-    assert.equal(nodeText(nodeOf({id: 8, name: 'Short', duration: 30})), 'Short', 'a bare duration could be minutes: not shown');
+    assert.equal(nodeText(nodeOf({workoutId: 'w8', name: '2 by 2', duration: 1800})), '2 by 2 · 30 min', 'Zwift\'s duration is seconds');
     assert.equal(nodeOf({}).name, 'Workout');
 });
 
@@ -93,4 +93,33 @@ test('a workout from Sauce: its name from the list when the file has none; no st
     assert.equal(plan.description, 'Openers & spins', 'Sauce leaves entities: decoded here');
     await assert.rejects(new ZwiftTree(fakeRpc({getWorkout: {name: 'x', workout: []}})).workout({id: '1', name: 'x'}), /no steps/);
     await assert.rejects(tree.workout({id: null, name: 'x'}), /no id/);
+});
+
+test('Zwift\'s real shapes (2026-12-15): names, counts, runs and empty folders left out, 404 = empty, in position order', async () => {
+    const calls = [];
+    const sports = n => [{sportId: 0, sportName: n}];
+    const rpc = fakeRpc({
+        getWorkoutCollections: [
+            {collectionId: 'c3', collectionName: 'Threshold', numberOfWorkouts: 2, sports: sports('CYCLING'), position: 3},
+            {collectionId: 'c1', collectionName: 'Custom Workouts', numberOfWorkouts: 0, sports: sports('CYCLING'), position: 1},
+            {collectionId: 'c2', collectionName: 'Sprinting', numberOfWorkouts: 1, sports: sports('CYCLING'), position: 2},
+            {collectionId: 'c9', collectionName: 'Return to Running', numberOfWorkouts: 52, sports: sports('RUNNING'), position: 9},
+        ],
+        getWorkoutCollection: id => {
+            if (id === 'c2') throw new Error('Zwift HTTP Error: [404]: {"message":"no.workouts.in.collection"}');
+            if (id === 'c3') return [{workoutId: 'w1', name: 'Over Unders', duration: 3600, sport: 'CYCLING'},
+                                     {workoutId: 'w2', name: 'Tempo Run', duration: 1800, sport: 'RUNNING'}];
+            throw new Error('Zwift HTTP Error: [500]');
+        },
+        getWorkouts: [{workoutId: 'w1', name: 'Over Unders', duration: 3600, sport: 'CYCLING'}, {workoutId: 'w2', name: 'Tempo Run', sport: 'RUNNING'}],
+    }, calls);
+    const tree = new ZwiftTree(rpc);
+    const top = await tree.root();
+    assert.deepEqual(top.map(nodeText), ['Sprinting · 1', 'Threshold · 2', ALL_WORKOUTS]);
+    assert.deepEqual((await tree.children(top[1])).map(nodeText), ['Over Unders · 60 min']);
+    assert.equal(top[1].kind, 'folder');
+    assert.equal((await tree.children(top[1]))[0].id, 'w1');
+    assert.deepEqual(await tree.children(top[0]), [], '404 no.workouts.in.collection: an empty folder');
+    assert.deepEqual((await tree.children(top[2])).map(n => n.name), ['Over Unders']);
+    await assert.rejects(tree.children({kind: 'folder', id: 'c7', name: 'x', sub: [], inline: null, raw: {}}), /500/, 'other errors still said');
 });
