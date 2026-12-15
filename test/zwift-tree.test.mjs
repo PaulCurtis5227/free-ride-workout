@@ -91,6 +91,12 @@ test('a workout from Sauce: its name from the list when the file has none; no st
     assert.equal(plan.totalS, 1380);
     assert.deepEqual(plan.notes.map(n => [n.atS, n.text]), [[300, 'Spin it up']], 'the note at its set\'s start');
     assert.equal(plan.description, 'Openers & spins', 'Sauce leaves entities: decoded here');
+    const cd = plan.atoms.at(-1);
+    assert.deepEqual([cd.kind, cd.fromFrac, cd.toFrac], ['cooldown', 0.6, 0.4], 'TrainingPeaks order: high first');
+    const zw = buildPlan({name: 'z', workout: [{type: 'cooldown', Duration: '420', PowerLow: '0.5', PowerHigh: '0.7'},
+                                               {type: 'warmup', Duration: '420', PowerLow: '0.5', PowerHigh: '0.7'}]});
+    assert.deepEqual(zw.atoms.map(x => [x.kind, x.fromFrac, x.toFrac]), [['cooldown', 0.7, 0.5], ['warmup', 0.5, 0.7]],
+                     'Zwift\'s own files list a cool-down low first: it still goes down (the user, in Zwift: 70 -> 50)');
     await assert.rejects(new ZwiftTree(fakeRpc({getWorkout: {name: 'x', workout: []}})).workout({id: '1', name: 'x'}), /no steps/);
     await assert.rejects(tree.workout({id: null, name: 'x'}), /no id/);
 });

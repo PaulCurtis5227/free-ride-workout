@@ -17,7 +17,7 @@
  *     from the whole block's start), and the description often has a paragraph per section ("Warm Up: …",
  *     "Main Set: …", "Main set 2: …", "Cool Down: …"): those are matched to the sections (sectionNotes).
  * Power is a fraction of FTP (a few files use percent). Warmup / Cooldown / Ramp go from PowerLow to PowerHigh
- * (a cooldown has Low > High). Strings are XML-decoded here (Sauce leaves &apos; etc. as is).
+ * (a cooldown always ramps down: TrainingPeaks has Low > High, Zwift's own files Low < High). Strings are XML-decoded here (Sauce leaves &apos; etc. as is).
  *
  * A step from a .fit (fit-workout.mjs, type 'fitstep') is a flat RANGE, as the Garmin rides it: lowW / highW in watts
  * (shown as they are, whatever FTP is set) and lowFrac / highFrac (of the workout's ftpW: TrainingPeaks' FTP when the
@@ -149,6 +149,10 @@ function atomsOfStep(s, srcIdx, ftpW = null) {
         fromFrac = frac(a.powerlow);
         toFrac = frac(a.powerhigh) ?? fromFrac;
         fromFrac ??= toFrac;
+        // a cool-down always goes down, whichever way the file lists them (0.13.2; the user, 2026-12-15: Zwift's
+        // "Cadence in Control [Lite]" has PowerLow 0.5 PowerHigh 0.7 and "goes down from 70 to 50" in Zwift;
+        // TrainingPeaks writes the high one first)
+        if (type === 'cooldown' && fromFrac != null && toFrac != null && fromFrac < toFrac) [fromFrac, toFrac] = [toFrac, fromFrac];
     } else if (type === 'freeride' || type === 'free') {
         kind = 'free';
         fromFrac = toFrac = null;
