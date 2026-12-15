@@ -53,4 +53,18 @@ FTP or both (a .zwo holds percent of FTP; watts come from the FTP), auto pause, 
 the look, as the Director Sportif's: text size, theme (see-through by default: mouse over shows the window) and a solid
 background for OBS.
 
-Install for testing: `npm run dev-link` (a junction into SauceMods), restart Sauce, enable it in Settings › Mods.
+## Install
+
+1. You need [Sauce for Zwift](https://www.sauce.llc/) installed.
+2. Download `free-ride-workout-<version>.zip` from this repository's
+   [Releases](https://github.com/PaulCurtis5227/free-ride-workout/releases) page.
+3. Unzip it into the **SauceMods** folder in your Documents folder (create SauceMods if it isn't there), so you have
+   `Documents/SauceMods/free-ride-workout/manifest.json`. If your Documents folder is in OneDrive, that's where SauceMods
+   goes.
+4. Quit Sauce completely (from the system tray or menu bar) and start it again.
+5. In Sauce: **Settings › Mods**, turn on **Free Ride Workout**. Then **Settings › Windows**, under **Add new window**, add
+   **Free Ride Workout**.
+
+To update: quit Sauce, replace the `free-ride-workout` folder with the new one, and start Sauce again.
+
+Install for development: `npm run dev-link` (a junction into SauceMods), restart Sauce, enable it in Settings › Mods.
