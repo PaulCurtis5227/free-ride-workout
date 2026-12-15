@@ -19,6 +19,7 @@ import {WorkoutClock, StepPower, RollingPower, skipTarget, backTarget} from './c
 import {drawGraph, SPAN_S} from './graph.mjs';
 import {fitWorkout, combineWorkout, sameWorkoutFiles} from './fit-workout.mjs';
 import {StepCaller, Speaker} from './voice.mjs';
+import {ZwiftTree, nodeText, ALL_WORKOUTS} from './zwift-tree.mjs';
 
 export const CHANNEL = 'free-ride-workout/v1';
 const SESSION_KEY = 'free-ride-workout-session-v1';
@@ -27,7 +28,10 @@ const NO_DATA_PAUSE_S = 5;
 const PAIR_WITHIN_MIN = 30;   // the .fit and .zwo opened one after the other: within this long
 
 export const SETTING_DEFAULTS = {
-    ftpW: '',            // empty = Zwift's FTP (Sauce's athlete data)
+    // 0.13.0 (the user: "Make the ftp a selection. Use zwift, or use mod. Put it in settings"): the targets' FTP from
+    // your Zwift profile (Sauce's athlete data) or the mod's own number (ftpW)
+    ftpSource: 'zwift',
+    ftpW: '',
     autoPause: false,    // 0.12.0 (the user, 2026-12-10: "The garmin keeps going no matter what"): off, so the two stay together
     showGraph: true,
     showDescriptionNotes: false,   // the description is often stale (copied from an older workout): the steps rule
@@ -57,6 +61,9 @@ export const textPercent = v => {
 
 /* Fill in missing settings one key at a time (never setDefault: it writes only into an empty store). */
 function applyDefaults() {
+    // 0.13.0: an FTP typed in before the choice existed was the mod's FTP in use: keep using it
+    const before = Common.settingsStore.get();
+    if (before && before.ftpSource == null) Common.settingsStore.set('ftpSource', Number(before.ftpW) > 0 ? 'mod' : 'zwift');
     for (const [k, v] of Object.entries(SETTING_DEFAULTS)) Common.settingsStore.get(k, v);
     const s = Common.settingsStore.get();
     if (Number(s.textScale) > 0 && Number(s.textScale) <= 3) Common.settingsStore.set('textScale', textPercent(s.textScale));
@@ -126,8 +133,11 @@ export async function main() {
     const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel(CHANNEL) : null;
 
     const ftp = () => {
-        const own = Number(settings.ftpW);
-        return own > 0 ? own : live.zwiftFtp;
+        if (settings.ftpSource === 'mod') {
+            const own = Number(settings.ftpW);
+            return own > 0 ? own : null;
+        }
+        return live.zwiftFtp;
     };
 
     function applyLook() {
@@ -170,7 +180,7 @@ export async function main() {
      * names them alike, so they sit together). A page can't look for the other file itself. Both = the .fit's steps (the
      * Garmin's ranges, names, cadence) with the .zwo's notes; one alone says what the other would add.
      */
-    const HINT = "Download today's workout from TrainingPeaks as a .fit and a .zwo, then press Open workout and pick one, then Open workout again for the other (or both at once).";
+    const HINT = "Zwift workouts: pick one from Zwift's folders. A coach's workout from TrainingPeaks: download it as a .fit and a .zwo, then press Open workout and pick one, then Open workout again for the other (or both at once).";
 
     async function loadFiles(files) {
         const list = [...(files || [])];
@@ -220,6 +230,96 @@ export async function main() {
             $('#info').textContent = `Couldn't read ${names.join(' + ')}: ${(err && err.message) || err}`;
         }
     }
+
+    /* ----- Zwift's workouts, a folder at a time (0.13.0; the user: "Descend the tree of the workouts") ----- */
+
+    const tree = new ZwiftTree(Common.rpc);
+    let treePath = [];   // the folders walked down; [] = the top
+    let treeBusy = false;
+
+    function treeMessage(text) {
+        const list = $('#treeList');
+        list.replaceChildren();
+        const m = document.createElement('div');
+        m.className = 'tree-msg';
+        m.textContent = text;
+        list.append(m);
+        fitHeight();
+    }
+
+    function treeShow(items) {
+        const list = $('#treeList');
+        list.replaceChildren();
+        for (const n of items) {
+            const b = document.createElement('button');
+            const icon = document.createElement('ms');
+            icon.textContent = n.kind === 'folder' ? 'folder' : 'directions_bike';
+            const name = document.createElement('span');
+            name.className = 'tree-name';
+            name.textContent = nodeText(n);
+            b.append(icon, name);
+            if (n.kind === 'folder') {
+                const go = document.createElement('ms');
+                go.textContent = 'chevron_right';
+                b.append(go);
+            }
+            b.title = n.kind === 'folder' ? `Open ${n.name}` : `Load ${n.name}`;
+            b.addEventListener('click', () => (n.kind === 'folder' ? treeOpen([...treePath, n]) : treeLoad(n)));
+            list.append(b);
+        }
+        if (!items.length) treeMessage('Nothing in this folder.');
+        fitHeight();
+    }
+
+    async function treeOpen(path) {
+        if (treeBusy) return;
+        treeBusy = true;
+        treePath = path;
+        $('#treeUp').disabled = !path.length;
+        $('#treePath').textContent = ['Zwift workouts', ...path.map(f => f.name)].join(' › ');
+        treeMessage('Asking Zwift…');
+        try {
+            treeShow(path.length ? await tree.children(path.at(-1)) : await tree.root());
+        } catch (e) {
+            treeMessage(`Zwift didn't answer: ${(e && e.message) || e}. Sauce needs its Zwift login (Sauce's settings).`);
+        } finally {
+            treeBusy = false;
+        }
+    }
+
+    async function treeLoad(node) {
+        if (clock.running) {
+            $('#info').textContent = 'Pause first: a workout is running.';
+            return;
+        }
+        if (treeBusy) return;
+        treeBusy = true;
+        $('#info').textContent = `Loading ${node.name}…`;
+        try {
+            const w = await tree.workout(node);
+            const where = treePath.map(f => f.name).filter(n => n !== ALL_WORKOUTS).join(' › ');
+            useWorkout(w, {key: `zwift:${node.id}`, label: where ? `${where} › ${node.name}` : node.name, source: 'zwift'});
+            $('#tree').hidden = true;
+            $('#info').textContent = `Loaded ${plan ? plan.name : node.name} from Zwift.`;
+        } catch (e) {
+            $('#info').textContent = `Couldn't load ${node.name}: ${(e && e.message) || e}`;
+        } finally {
+            treeBusy = false;
+            render();
+        }
+    }
+
+    $('#zwiftOpen').addEventListener('click', () => {
+        const open = $('#tree').hidden;
+        $('#tree').hidden = !open;
+        if (open) treeOpen(treePath);
+        else fitHeight();
+    });
+    $('#treeUp').addEventListener('click', () => treePath.length && treeOpen(treePath.slice(0, -1)));
+    $('#treeClose').addEventListener('click', () => {
+        $('#tree').hidden = true;
+        fitHeight();
+    });
 
     /* ----- buttons ----- */
 
@@ -276,6 +376,8 @@ export async function main() {
     $('#saveRaw').addEventListener('click', () => {
         download(`free-ride-workout-raw-${stamp()}.json`, JSON.stringify({
             saved: new Date().toISOString(), label: session?.label ?? null, workout: session?.workout ?? null, plan,
+            // every reply from Zwift's workout list this window got (0.13.0): their shapes are undocumented
+            zwift: tree.log,
         }, null, 1));
     });
 
@@ -361,7 +463,7 @@ export async function main() {
         const doc = document.documentElement;
         if (doc.classList.contains('settings-mode')) return;
         const key = [clock.running, !!plan, showDesc, !$('#desc').hidden, !$('#note').hidden, !$('#sectionNote').hidden,
-                     $('#info').textContent !== '', settings.showGraph, settings.textScale, Math.round(window.innerWidth / 8)].join('|');
+                     $('#info').textContent !== '', !$('#tree').hidden, $('#treeList').childElementCount, settings.showGraph, settings.textScale, Math.round(window.innerWidth / 8)].join('|');
         if (key === fitKey) return;
         fitKey = key;
         doc.classList.add('measuring');
@@ -417,7 +519,7 @@ export async function main() {
         const t = clock.elapsed(n);
         const pos = positionAt(plan, t);
         const f = ftp();
-        $('#name').textContent = `${plan.name}${session?.source === 'file' ? ' (file)' : ''}`;
+        $('#name').textContent = `${plan.name}${session?.source === 'file' ? ' (file)' : session?.source === 'zwift' ? ' (Zwift)' : ''}`;
         $('#total').textContent = pos.done ? 'Done' : `${fmtTime(pos.totalLeftS)} left of ${fmtTime(plan.totalS)}`;
         if (pos.done) {
             $('#label').textContent = 'Workout done';
@@ -437,7 +539,7 @@ export async function main() {
             // the target under your power (0.8.0; the user: "the target range should go under the power meter")
             // watts asked for but no FTP known yet: say so rather than show percent without a word
             const wantW = settings.targetUnits !== 'pct' && !(f > 0) && a.lowW == null && a.fromFrac != null && a.kind !== 'free' && a.kind !== 'max';
-            $('#target').textContent = wantW ? 'no FTP: set it in settings' :
+            $('#target').textContent = wantW ? (settings.ftpSource === 'mod' ? 'no FTP: type yours in settings' : 'no FTP from Zwift yet') :
                 shown.main ? `target ${shown.main}${shown.sub ? ` · ${shown.sub.replace(/ FTP$/, '')}` : ''}` : 'no target';
             const avg = stepPower.avg(a.i);
             $('#avg').textContent = avg != null ? `${avg}` : '–';

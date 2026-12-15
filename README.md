@@ -25,7 +25,13 @@ workout; this shows it on screen, with more than the bike computer can. A [Sauce
 - The workout's end stops the clock (Done); Back or Restart to ride on.
 - Runs on like your Garmin: no auto pause unless you turn it on (then it pauses when you stop, or Zwift sends nothing for 5 s); closing and reopening the window carries on where it was.
 
-**Getting the workout.** Zwift shows TrainingPeaks workouts under Custom › TrainingPeaks but keeps them inside the
+**Zwift's workouts.** Press **Zwift workouts** and walk down Zwift's folders (the arrow goes back up a folder); pick a
+workout to load it. **All workouts** at the end lists every workout Zwift gives Sauce for you. The list and the workout
+come from Zwift's servers through Sauce's own Zwift login (Sauce's settings), so Zwift needn't be running. Zwift's
+workout service is not a published API: Zwift can change it at any time, and if a list or a workout reads wrong,
+press **Save raw** and send the file (it holds Zwift's replies).
+
+**Your coach's workout.** Zwift shows TrainingPeaks workouts under Custom › TrainingPeaks but keeps them inside the
 game, where Sauce can't read them. So:
 
 1. Just before the ride: in TrainingPeaks, open the workout and download it as a **.fit** and as a **.zwo** (they
@@ -39,10 +45,10 @@ the .zwo has the coach's notes. TrainingPeaks' .zwo keeps only the middle of eac
 steps into ramps. Either file alone works too: the .fit without notes, the .zwo without ranges.
 
 The workout stays loaded until you open another one, through closing and reopening the window. No TrainingPeaks or
-Zwift login in this mod. (Why not a watched folder: inside Sauce the browser's folder access hangs on Downloads, and a
+Zwift login in this mod (Zwift's workouts come through Sauce's). (Why not a watched folder: inside Sauce the browser's folder access hangs on Downloads, and a
 folder of its own would change where your browser saves.)
 
-Settings (the gear in the title bar; right-click the name line at the top of the window to show it): FTP (empty = your Zwift profile's FTP, read through Sauce; Zwift needn't be running), targets in watts, % of
+Settings (the gear in the title bar; right-click the name line at the top of the window to show it): FTP from Zwift (your profile's FTP, read through Sauce; Zwift needn't be running) or from this mod (the FTP you type in), targets in watts, % of
 FTP or both (a .zwo holds percent of FTP; watts come from the FTP), auto pause, graph, description under the step, and
 the look, as the Director Sportif's: text size, theme (see-through by default: mouse over shows the window) and a solid
 background for OBS.

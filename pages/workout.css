@@ -62,6 +62,7 @@ html.workout {
 }
 
 html.running #picker,
+html.running #tree,
 html.running #info {
     display: none;
 }
@@ -71,6 +72,68 @@ button {
     font-size: 0.9rem;
     padding: 0.25em 0.7em;
     cursor: pointer;
+}
+
+/* Zwift's workouts, a folder at a time (0.13.0); opaque so it reads over a see-through window */
+.tree {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    background: rgba(20, 20, 24, 0.92);
+    color: #eee;
+    border-radius: 0.3rem;
+    padding: 0.3rem;
+}
+
+.tree[hidden] {
+    display: none;
+}
+
+.tree-head {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+}
+
+.tree-path {
+    flex: 1;
+    min-width: 0;
+    font-size: 0.85rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.tree-list {
+    display: flex;
+    flex-direction: column;
+    max-height: 16rem;
+    overflow-y: auto;
+}
+
+.tree-list button {
+    display: flex;
+    align-items: center;
+    gap: 0.4em;
+    text-align: left;
+    background: none;
+    color: inherit;
+    border: none;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.tree-list button:hover {
+    background: rgba(255, 255, 255, 0.1);
+}
+
+.tree-list button .tree-name {
+    flex: 1;
+}
+
+.tree-list .tree-msg {
+    font-size: 0.85rem;
+    opacity: 0.8;
+    padding: 0.3em 0.7em;
 }
 
 .info {

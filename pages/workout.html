@@ -44,10 +44,20 @@
                 <div id="total" class="total"></div>
             </div>
             <div id="picker">
+                <button id="zwiftOpen" title="Zwift's workouts: walk down its folders and pick one (read through Sauce's Zwift login)">Zwift workouts</button>
                 <button id="openZwo" title="Open today's workout: the .fit and the .zwo you downloaded from TrainingPeaks. Pick one, then press again for the other (or both at once)">Open workout</button>
                 <input id="zwo" type="file" accept=".fit,.zwo" multiple hidden/>
                 <button id="restart" title="Back to the start of the workout (only while paused)">Restart</button>
                 <button id="saveRaw" title="Save the workout as read (for Claude, when a workout reads wrong)">Save raw</button>
+            </div>
+            <!-- Zwift's workouts, a folder at a time (0.13.0) -->
+            <div id="tree" class="tree" hidden>
+                <div class="tree-head">
+                    <button id="treeUp" title="Up a folder"><ms>arrow_back</ms></button>
+                    <div id="treePath" class="tree-path"></div>
+                    <button id="treeClose" title="Close the list"><ms>close</ms></button>
+                </div>
+                <div id="treeList" class="tree-list"></div>
             </div>
             <div id="info" class="info"></div>
             <div class="row head">

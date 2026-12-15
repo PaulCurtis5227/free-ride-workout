@@ -34,9 +34,16 @@
         </div>
         <div id="settings">
             <form id="configForm" class="section">
-                <label title="The FTP the coach's percentages are of. Empty = your FTP in Zwift">
+                <label title="The FTP the workout's percentages are of: your FTP in Zwift (your profile, read through Sauce; Zwift needn't be running), or the one you type below">
+                    <key>FTP from:</key>
+                    <select name="ftpSource">
+                        <option value="zwift" selected>Zwift</option>
+                        <option value="mod">This mod</option>
+                    </select>
+                </label>
+                <label title="Your FTP for the targets, used when FTP from is This mod">
                     <key>FTP (W):</key>
-                    <input type="number" name="ftpW" min="50" max="600" step="1" placeholder="Zwift's"/>
+                    <input type="number" name="ftpW" data-depends-on="ftpSource==mod" min="50" max="600" step="1"/>
                 </label>
                 <label title="A .zwo gives each target as a percent of FTP. Watts = that percent of the FTP above. Both: watts big, the percent small. With no FTP known, percent.">
                     <key>Targets in:</key>
